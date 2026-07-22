@@ -1,5 +1,5 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
-import { auditLogs } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * GET /api/v1/audit
@@ -18,22 +18,46 @@ export async function GET(request: Request) {
   const from = url.searchParams.get('from');
   const to = url.searchParams.get('to');
 
-  let filtered = auditLogs;
-  if (actor && actor !== 'ALL') filtered = filtered.filter((l) => l.actor === actor);
-  if (action && action !== 'ALL') filtered = filtered.filter((l) => l.action === action);
-  if (q) {
-    const lower = q.toLowerCase();
-    filtered = filtered.filter((l) => `${l.actor} ${l.action} ${l.targetType} ${l.targetLabel} ${l.ip ?? ''}`.toLowerCase().includes(lower));
-  }
-  if (from) {
-    const fromTime = new Date(from).getTime();
-    filtered = filtered.filter((l) => new Date(l.createdAt).getTime() >= fromTime);
-  }
-  if (to) {
-    const toTime = new Date(to).getTime() + 86_400_000; // inclusive end of day
-    filtered = filtered.filter((l) => new Date(l.createdAt).getTime() <= toTime);
-  }
+  const where = {
+    organizationId: 'org_aegis_demo',
+    ...(actor && actor !== 'ALL' ? { actorName: { contains: actor } } : {}),
+    ...(action && action !== 'ALL' ? { action: { contains: action } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { actorName: { contains: q } },
+            { action: { contains: q } },
+            { targetType: { contains: q } },
+            { targetLabel: { contains: q } },
+            { ip: { contains: q } },
+          ],
+        }
+      : {}),
+    ...(from ? { createdAt: { gte: new Date(from) } } : {}),
+    ...(to
+      ? { createdAt: { lte: new Date(new Date(to).getTime() + 86_400_000) } }
+      : {}),
+  };
 
-  const paginated = filtered.slice(offset, offset + limit);
-  return apiSuccess({ logs: paginated }, { requestId, meta: { total: filtered.length, page, pageSize: limit } });
+  const [total, rows] = await Promise.all([
+    db.auditLog.count({ where }),
+    db.auditLog.findMany({
+      where,
+      skip: offset,
+      take: limit,
+      orderBy: { createdAt: 'desc' },
+    }),
+  ]);
+
+  // Deserialize metadata JSON for the client.
+  const logs = rows.map((l) => ({
+    ...l,
+    actor: l.actorName,
+    metadata: l.metadata ? JSON.parse(l.metadata) : null,
+  }));
+
+  return apiSuccess(
+    { logs },
+    { requestId, total, page, pageSize: limit },
+  );
 }

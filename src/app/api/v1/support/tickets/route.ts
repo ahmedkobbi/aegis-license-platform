@@ -1,5 +1,6 @@
-import { apiSuccess, apiError, apiValidationError, generateRequestId, getIdempotentResponse, storeIdempotentResponse } from '@/lib/api-response';
-import { supportTickets } from '@/lib/mock-data';
+import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
+import { getIdempotentResponse, storeIdempotentResponse } from '@/lib/api-middleware';
+import { db } from '@/lib/db';
 import { z } from 'zod';
 
 /**
@@ -19,8 +20,29 @@ export async function GET(request: Request) {
   const requestId = generateRequestId();
   const url = new URL(request.url);
   const status = url.searchParams.get('status');
-  const filtered = status ? supportTickets.filter((t) => t.status === status.toUpperCase()) : supportTickets;
-  return apiSuccess({ tickets: filtered }, { requestId, meta: { total: filtered.length } });
+  const page = parseInt(url.searchParams.get('page') ?? '1', 10);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '50', 10), 100);
+  const offset = (page - 1) * limit;
+
+  const where = status ? { status: status.toUpperCase() } : {};
+
+  const [total, rows] = await Promise.all([
+    db.supportTicket.count({ where }),
+    db.supportTicket.findMany({
+      where,
+      skip: offset,
+      take: limit,
+      orderBy: { updatedAt: 'desc' },
+    }),
+  ]);
+
+  const tickets = rows.map((t) => ({
+    ...t,
+    customer: t.customerName,
+    messages: t.messages ? JSON.parse(t.messages) : [],
+  }));
+
+  return apiSuccess({ tickets }, { requestId, total, page, pageSize: limit });
 }
 
 export async function POST(request: Request) {
@@ -28,27 +50,45 @@ export async function POST(request: Request) {
   const idempKey = request.headers.get('idempotency-key');
   if (idempKey) {
     const cached = getIdempotentResponse(`ticket:${idempKey}`);
-    if (cached) return apiSuccess(cached, { requestId });
+    if (cached) return apiSuccess(cached.body, { requestId });
   }
 
   let body: unknown;
-  try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }
+  try {
+    body = await request.json();
+  } catch {
+    return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });
+  }
   const parsed = CreateSchema.safeParse(body);
-  if (!parsed.success) return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
+  if (!parsed.success)
+    return apiValidationError(
+      parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      requestId,
+    );
 
-  const ticket = {
-    id: `tkt_${crypto.randomUUID().slice(0, 8)}`,
-    subject: parsed.data.subject,
-    customerId: parsed.data.customerId,
-    customer: 'New Customer',
-    status: 'OPEN' as const,
-    priority: parsed.data.priority,
-    updatedAt: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
-    messages: [{ from: 'customer' as const, body: parsed.data.body, at: new Date().toISOString() }],
+  const customer = await db.customer.findUnique({ where: { id: parsed.data.customerId } });
+  if (!customer) return apiError('NOT_FOUND', 'Customer not found', { requestId });
+
+  const now = new Date().toISOString();
+  const messages = [{ from: 'customer' as const, body: parsed.data.body, at: now }];
+
+  const ticket = await db.supportTicket.create({
+    data: {
+      customerId: parsed.data.customerId,
+      customerName: customer.name ?? customer.email,
+      subject: parsed.data.subject,
+      status: 'OPEN',
+      priority: parsed.data.priority,
+      messages: JSON.stringify(messages),
+    },
+  });
+
+  const response = {
+    ...ticket,
+    customer: ticket.customerName,
+    messages,
   };
-  supportTickets.push(ticket as never);
 
-  if (idempKey) storeIdempotentResponse(`ticket:${idempKey}`, ticket);
-  return apiSuccess(ticket, { requestId }, 201);
+  if (idempKey) storeIdempotentResponse(`ticket:${idempKey}`, 201, response);
+  return apiSuccess(response, { requestId }, 201);
 }

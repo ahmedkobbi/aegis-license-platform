@@ -1,4 +1,4 @@
-import { apiSuccess, generateRequestId } from '@/lib/api-response';
+import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { pricingModels, computeUsageCost } from '@/lib/enterprise-features';
 
 /** GET /api/v1/pricing/model?policyId=X — get pricing model + usage cost */
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   }
 
   const model = pricingModels.find((m) => m.policyId === policyId);
-  if (!model) return apiSuccess({ error: 'Not found' }, { requestId, status: 404 });
+  if (!model) return apiError('NOT_FOUND', 'Pricing model not found', { requestId });
 
   const cost = customerId ? computeUsageCost(customerId, policyId) : null;
 

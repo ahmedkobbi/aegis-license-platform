@@ -8,7 +8,7 @@ import { z } from 'zod';
 const Schema = z.object({
   endpointUrl: z.string().url(),
   event: z.string().min(1),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   signingSecret: z.string().min(1),
 });
 

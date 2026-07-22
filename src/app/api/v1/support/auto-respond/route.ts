@@ -1,6 +1,6 @@
-import { apiSuccess, generateRequestId } from '@/lib/api-response';
+import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { generateAutoResponse } from '@/lib/enterprise-features';
-import { supportTickets } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * POST /api/v1/support/auto-respond
@@ -11,15 +11,35 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const ticketId = (body as { ticketId?: string }).ticketId;
 
-  // Find the ticket or use the first open one
+  // Find the ticket (or pick the first OPEN one).
   const ticket = ticketId
-    ? supportTickets.find((t) => t.id === ticketId)
-    : supportTickets.find((t) => t.status === 'OPEN');
+    ? await db.supportTicket.findUnique({ where: { id: ticketId } })
+    : await db.supportTicket.findFirst({ where: { status: 'OPEN' }, orderBy: { createdAt: 'asc' } });
 
   if (!ticket) {
-    return apiSuccess({ error: 'No ticket found' }, { requestId, status: 404 });
+    return apiError('NOT_FOUND', 'No ticket found', { requestId });
   }
 
-  const result = generateAutoResponse(ticket);
+  // Re-hydrate the messages JSON + shape for the generator (only requires id/subject/messages).
+  const messages = ticket.messages ? JSON.parse(ticket.messages) : [];
+  const result = generateAutoResponse({
+    id: ticket.id,
+    subject: ticket.subject,
+    messages,
+  });
+
+  // If the auto-responder produced a reply, persist it on the ticket.
+  if (result.autoResponse) {
+    const newMessage = { from: 'agent', body: result.autoResponse, at: new Date().toISOString() };
+    messages.push(newMessage);
+    await db.supportTicket.update({
+      where: { id: ticket.id },
+      data: {
+        messages: JSON.stringify(messages),
+        updatedAt: new Date(),
+      },
+    });
+  }
+
   return apiSuccess(result, { requestId });
 }

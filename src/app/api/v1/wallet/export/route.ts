@@ -1,5 +1,5 @@
 import { generateRequestId } from '@/lib/api-response';
-import { walletTransactions, customers } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * GET /api/v1/wallet/export?customerId=X
@@ -15,14 +15,17 @@ export async function GET(request: Request) {
   const customerId = url.searchParams.get('customerId');
 
   if (!customerId) {
-    return new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'customerId is required', requestId } }), {
-      status: 422,
-      headers: { 'content-type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'customerId is required', requestId } }),
+      { status: 422, headers: { 'content-type': 'application/json' } },
+    );
   }
 
-  const customer = customers.find((c) => c.id === customerId);
-  const txns = walletTransactions.filter((w) => w.customerId === customerId);
+  const customer = await db.customer.findUnique({ where: { id: customerId } });
+  const txns = await db.walletTransaction.findMany({
+    where: { customerId },
+    orderBy: { createdAt: 'desc' },
+  });
 
   // Build CSV
   const headers = ['ID', 'Type', 'Amount (cents)', 'Currency', 'Provider', 'Provider Ref', 'Status', 'Date'];
@@ -34,10 +37,12 @@ export async function GET(request: Request) {
     t.provider,
     t.providerRef ?? '',
     t.status,
-    t.createdAt,
+    t.createdAt.toISOString(),
   ]);
 
-  const csv = [headers, ...rows].map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\n');
+  const csv = [headers, ...rows]
+    .map((row) => row.map((cell) => `"${cell}"`).join(','))
+    .join('\n');
 
   return new Response(csv, {
     headers: {

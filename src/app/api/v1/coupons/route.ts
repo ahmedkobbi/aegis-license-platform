@@ -16,7 +16,7 @@ const CreateSchema = z.object({
 });
 
 export async function GET() {
-  return apiSuccess({ coupons }, { requestId: generateRequestId(), meta: { total: coupons.length } });
+  return apiSuccess({ coupons }, { requestId: generateRequestId(), total: coupons.length });
 }
 
 export async function POST(request: Request) {

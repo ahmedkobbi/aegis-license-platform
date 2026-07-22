@@ -1,6 +1,6 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { getIdempotentResponse, storeIdempotentResponse, getClientIp } from '@/lib/api-middleware';
-import { auditLogs, licenses, customers } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 /**
@@ -15,15 +15,6 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * in development. Use Stripe CLI to forward test events with valid signatures.
  */
 
-const STRIPE_EVENT_HANDLERS: Record<string, (event: StripeEvent) => { licenseId?: string; newStatus?: string; action: string }> = {
-  'customer.subscription.created': (e) => ({ licenseId: findLicenseByCustomer(e.data.object.customer), newStatus: 'ACTIVE', action: 'license.activated_by_stripe' }),
-  'customer.subscription.updated': (e) => ({ licenseId: findLicenseByCustomer(e.data.object.customer), newStatus: e.data.object.status === 'past_due' ? 'SUSPENDED' : 'ACTIVE', action: 'license.updated_by_stripe' }),
-  'customer.subscription.deleted': (e) => ({ licenseId: findLicenseByCustomer(e.data.object.customer), newStatus: 'REVOKED', action: 'license.revoked_by_stripe' }),
-  'invoice.payment_failed': (e) => ({ licenseId: findLicenseByCustomer(e.data.object.customer), newStatus: 'SUSPENDED', action: 'license.suspended_payment_failed' }),
-  'invoice.payment_succeeded': (e) => ({ licenseId: findLicenseByCustomer(e.data.object.customer), newStatus: 'ACTIVE', action: 'license.reactivated_payment_success' }),
-  'charge.refunded': (e) => ({ licenseId: findLicenseByCustomer(e.data.object.customer), action: 'license.refund_processed' }),
-};
-
 interface StripeEvent {
   id: string;
   type: string;
@@ -31,21 +22,20 @@ interface StripeEvent {
   created: number;
 }
 
-function findLicenseByCustomer(stripeCustomerId?: string): string | undefined {
-  if (!stripeCustomerId) return undefined;
-  const customer = customers.find((c) => c.stripeCustomerId === stripeCustomerId);
-  if (!customer) return undefined;
-  return licenses.find((l) => l.customerId === customer.id)?.id;
+async function findLicenseByStripeCustomer(stripeCustomerId?: string): Promise<{ id: string; key: string; status: string } | null> {
+  if (!stripeCustomerId) return null;
+  const customer = await db.customer.findUnique({
+    where: { stripeCustomerId },
+    select: { id: true },
+  });
+  if (!customer) return null;
+  const license = await db.license.findFirst({
+    where: { customerId: customer.id },
+    select: { id: true, key: true, status: true },
+  });
+  return license ?? null;
 }
 
-/**
- * Verify the Stripe-Signature header.
- * Stripe format: "t=<timestamp>,v1=<signature>"
- * Verification: HMAC-SHA256 of "<timestamp>.<payload>" using the webhook secret.
- *
- * Per §10: "verify the Stripe-Signature header using the webhook signing
- * secret via stripe.webhooks.constructEvent()."
- */
 function verifyStripeSignature(payload: string, signature: string, secret: string): boolean {
   const parts = signature.split(',');
   const timestampPart = parts.find((p) => p.startsWith('t='));
@@ -60,11 +50,9 @@ function verifyStripeSignature(payload: string, signature: string, secret: strin
   const age = Math.floor(Date.now() / 1000) - parseInt(timestamp, 10);
   if (age > 300 || age < -300) return false;
 
-  // Compute expected signature.
   const signedPayload = `${timestamp}.${payload}`;
   const expectedSignature = createHmac('sha256', secret).update(signedPayload).digest('hex');
 
-  // Constant-time comparison to prevent timing attacks.
   const expected = Buffer.from(expectedSignature, 'hex');
   const provided = Buffer.from(providedSignature, 'hex');
   if (expected.length !== provided.length) return false;
@@ -76,8 +64,6 @@ export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
 
   // ── MANDATORY signature verification ─────────────────────────────────
-  // Per §10: "never credit a balance from an unverified webhook call."
-  // No exceptions — unsigned requests are rejected with 400.
   const stripeSignature = request.headers.get('stripe-signature');
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -86,13 +72,11 @@ export async function POST(request: Request) {
   }
 
   if (!webhookSecret) {
-    // Webhook secret not configured — reject ALL webhooks rather than
-    // accepting unverified ones. Fail-closed, not fail-open.
+    // Fail-closed, not fail-open.
     console.error('STRIPE_WEBHOOK_SECRET not configured — rejecting all Stripe webhooks');
     return apiError('SERVICE_UNAVAILABLE', 'Webhook verification not configured', { requestId, status: 503 });
   }
 
-  // Get the raw body for signature verification.
   const rawBody = await request.text();
 
   if (!verifyStripeSignature(rawBody, stripeSignature, webhookSecret)) {
@@ -117,33 +101,68 @@ export async function POST(request: Request) {
     return apiSuccess({ received: true, duplicate: true }, { requestId });
   }
 
-  // ── Handle the event ─────────────────────────────────────────────────
-  const handler = STRIPE_EVENT_HANDLERS[event.type];
-  if (!handler) {
-    storeIdempotentResponse(`stripe:${event.id}`, { received: true, handled: false });
-    return apiSuccess({ received: true, handled: false }, { requestId });
+  // ── Determine the license-state transition ───────────────────────────
+  let newStatus: string | undefined;
+  let action: string;
+  switch (event.type) {
+    case 'customer.subscription.created':
+      newStatus = 'ACTIVE';
+      action = 'license.activated_by_stripe';
+      break;
+    case 'customer.subscription.updated':
+      newStatus = event.data.object.status === 'past_due' ? 'SUSPENDED' : 'ACTIVE';
+      action = 'license.updated_by_stripe';
+      break;
+    case 'customer.subscription.deleted':
+      newStatus = 'REVOKED';
+      action = 'license.revoked_by_stripe';
+      break;
+    case 'invoice.payment_failed':
+      newStatus = 'SUSPENDED';
+      action = 'license.suspended_payment_failed';
+      break;
+    case 'invoice.payment_succeeded':
+      newStatus = 'ACTIVE';
+      action = 'license.reactivated_payment_success';
+      break;
+    case 'charge.refunded':
+      action = 'license.refund_processed';
+      break;
+    default:
+      storeIdempotentResponse(`stripe:${event.id}`, 200, { received: true, handled: false });
+      return apiSuccess({ received: true, handled: false }, { requestId });
   }
 
-  const result = handler(event);
+  const license = await findLicenseByStripeCustomer(event.data.object.customer);
 
-  // Apply the license-state transition.
-  if (result.licenseId && result.newStatus) {
-    const license = licenses.find((l) => l.id === result.licenseId);
-    if (license) {
-      const oldStatus = license.status;
-      license.status = result.newStatus as typeof license.status;
-      auditLogs.unshift({
-        id: `aud_${crypto.randomUUID().slice(0, 12)}`,
-        actorId: null, actor: 'stripe_webhook',
-        action: result.action, targetType: 'License',
-        targetId: license.id, targetLabel: license.key, ip,
-        metadata: { stripeEventId: event.id, stripeEventType: event.type, oldStatus, newStatus: result.newStatus },
-        createdAt: new Date().toISOString(),
-      });
-    }
+  if (license && newStatus) {
+    const oldStatus = license.status;
+    await db.license.update({
+      where: { id: license.id },
+      data: { status: newStatus },
+    });
+
+    await db.auditLog.create({
+      data: {
+        organizationId: 'org_aegis_demo',
+        actorId: null,
+        actorName: 'stripe_webhook',
+        action,
+        targetType: 'License',
+        targetId: license.id,
+        targetLabel: license.key,
+        ip,
+        metadata: JSON.stringify({
+          stripeEventId: event.id,
+          stripeEventType: event.type,
+          oldStatus,
+          newStatus,
+        }),
+      },
+    });
   }
 
-  storeIdempotentResponse(`stripe:${event.id}`, { received: true, handled: true });
+  storeIdempotentResponse(`stripe:${event.id}`, 200, { received: true, handled: true });
 
   // SECURITY: Don't leak internal license IDs to the webhook caller.
   return apiSuccess({ received: true, handled: true }, { requestId });

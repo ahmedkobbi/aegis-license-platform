@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { apiSuccess, apiError, apiValidationError, rateLimitResponse, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getRateLimitConfig, getClientIp, getIdempotentResponse, storeIdempotentResponse } from '@/lib/api-middleware';
-import { usageEvents, flagByKey } from '@/lib/entitlements';
-import { customers } from '@/lib/mock-data';
+import { flagByKey } from '@/lib/entitlements';
+import { db } from '@/lib/db';
 
 /**
  * POST /api/v1/usage/report
@@ -23,7 +23,7 @@ const UsageEventSchema = z.object({
   licenseId: z.string().optional(),
   feature: z.string().min(1), // flag key
   quantity: z.number().int().positive(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
   timestamp: z.string().datetime().or(z.string().min(1)), // ISO or any parseable
 });
 
@@ -39,26 +39,48 @@ export async function POST(request: Request) {
   const rl = checkRateLimit(`rl:usage:${ip}`, rlConfig);
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter ?? 60, requestId);
 
-  // Idempotency — if the same batch is retried, return the cached result.
   const idempotencyKey = request.headers.get('idempotency-key');
   if (idempotencyKey) {
     const cached = getIdempotentResponse(`usage:${idempotencyKey}`);
-    if (cached) return apiSuccess(cached, { requestId });
+    if (cached) return apiSuccess(cached.body, { requestId });
   }
 
   let body: unknown;
-  try { body = await request.json(); } catch {
+  try {
+    body = await request.json();
+  } catch {
     return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });
   }
   const parsed = ReportSchema.safeParse(body);
   if (!parsed.success) {
-    return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
+    return apiValidationError(
+      parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      requestId,
+    );
   }
 
-  // Validate each event — reject if the feature isn't a known metered flag.
+  // Pre-load all customers referenced in the batch (single round-trip).
+  const customerIds = Array.from(new Set(parsed.data.events.map((e) => e.customerId)));
+  const customers = await db.customer.findMany({
+    where: { id: { in: customerIds } },
+    select: { id: true },
+  });
+  const validCustomerIds = new Set(customers.map((c) => c.id));
+
+  // Dedup against existing events by client-generated ID.
+  const existingEvents = await db.usageEvent.findMany({
+    where: { id: { in: parsed.data.events.map((e) => e.id) } },
+    select: { id: true },
+  });
+  const existingIds = new Set(existingEvents.map((e) => e.id));
+
   const validEvents: typeof parsed.data.events = [];
   const rejected: { eventId: string; reason: string }[] = [];
   for (const event of parsed.data.events) {
+    if (existingIds.has(event.id)) {
+      // Already received — idempotent skip.
+      continue;
+    }
     const flag = flagByKey(event.feature);
     if (!flag) {
       rejected.push({ eventId: event.id, reason: `Unknown feature: ${event.feature}` });
@@ -68,27 +90,25 @@ export async function POST(request: Request) {
       rejected.push({ eventId: event.id, reason: `Feature ${event.feature} is not metered` });
       continue;
     }
-    const customer = customers.find((c) => c.id === event.customerId);
-    if (!customer) {
+    if (!validCustomerIds.has(event.customerId)) {
       rejected.push({ eventId: event.id, reason: `Unknown customer: ${event.customerId}` });
       continue;
     }
-    // Dedup — skip events we've already received (by client-generated ID).
-    if (!usageEvents.some((e) => e.id === event.id)) {
-      validEvents.push(event);
-    }
+    validEvents.push(event);
   }
 
-  // Append valid events to the ledger.
-  for (const event of validEvents) {
-    usageEvents.push({
-      id: event.id,
-      customerId: event.customerId,
-      licenseId: event.licenseId ?? null,
-      feature: event.feature,
-      quantity: event.quantity,
-      metadata: event.metadata ?? null,
-      timestamp: event.timestamp,
+  // Insert valid events into the append-only ledger.
+  if (validEvents.length > 0) {
+    await db.usageEvent.createMany({
+      data: validEvents.map((e) => ({
+        id: e.id,
+        customerId: e.customerId,
+        licenseId: e.licenseId ?? null,
+        feature: e.feature,
+        quantity: e.quantity,
+        metadata: e.metadata ? JSON.stringify(e.metadata) : null,
+        timestamp: new Date(e.timestamp),
+      })),
     });
   }
 
@@ -98,7 +118,7 @@ export async function POST(request: Request) {
     rejectedDetails: rejected,
   };
 
-  if (idempotencyKey) storeIdempotentResponse(`usage:${idempotencyKey}`, result);
+  if (idempotencyKey) storeIdempotentResponse(`usage:${idempotencyKey}`, 200, result);
 
   return apiSuccess(result, { requestId });
 }

@@ -1,4 +1,5 @@
-import { apiSuccess, apiError, apiValidationError, generateRequestId, getIdempotentResponse, storeIdempotentResponse } from '@/lib/api-response';
+import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
+import { getIdempotentResponse, storeIdempotentResponse } from '@/lib/api-middleware';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { z } from 'zod';
 
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   const idempKey = request.headers.get('idempotency-key');
   if (idempKey) {
     const cached = getIdempotentResponse(`bulk:${idempKey}`);
-    if (cached) return apiSuccess(cached, { requestId });
+    if (cached) return apiSuccess(cached.body, { requestId });
   }
 
   let body: unknown;
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
 
   const result = { issued: issued.length, licenses: issued };
 
-  if (idempKey) storeIdempotentResponse(`bulk:${idempKey}`, result);
+  if (idempKey) storeIdempotentResponse(`bulk:${idempKey}`, 200, result);
 
   return apiSuccess(result, { requestId }, 201);
 }

@@ -2,7 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { z } from 'zod';
 
 /** POST /api/v1/passkey/register/verify — verify the WebAuthn registration response */
-const Schema = z.object({ credential: z.record(z.unknown()) });
+const Schema = z.object({ credential: z.record(z.string(), z.unknown()) });
 export async function POST(request: Request) {
   const requestId = generateRequestId();
   let body: unknown;

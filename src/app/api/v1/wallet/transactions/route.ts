@@ -1,5 +1,5 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
-import { walletTransactions, customers } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * GET /api/v1/wallet/transactions
@@ -13,18 +13,30 @@ export async function GET(request: Request) {
   const offset = (page - 1) * limit;
   const customerId = url.searchParams.get('customerId');
 
-  let filtered = walletTransactions;
-  if (customerId) filtered = filtered.filter((w) => w.customerId === customerId);
+  const where = customerId ? { customerId } : {};
 
-  const paginated = filtered.slice(offset, offset + limit);
-  const enriched = paginated.map((w) => {
-    const customer = customers.find((c) => c.id === w.customerId);
-    return {
-      ...w,
-      customerName: customer?.name ?? null,
-      customerFlag: customer?.countryFlag ?? null,
-    };
-  });
+  const [total, rows] = await Promise.all([
+    db.walletTransaction.count({ where }),
+    db.walletTransaction.findMany({
+      where,
+      skip: offset,
+      take: limit,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        customer: { select: { name: true, countryFlag: true } },
+      },
+    }),
+  ]);
 
-  return apiSuccess({ transactions: enriched }, { requestId, meta: { total: filtered.length, page, pageSize: limit } });
+  const transactions = rows.map((t) => ({
+    ...t,
+    metadata: t.metadata ? JSON.parse(t.metadata) : null,
+    customerName: t.customer?.name ?? null,
+    customerFlag: t.customer?.countryFlag ?? null,
+  }));
+
+  return apiSuccess(
+    { transactions },
+    { requestId, total, page, pageSize: limit },
+  );
 }

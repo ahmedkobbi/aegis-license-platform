@@ -1,5 +1,5 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
-import { apiKeys } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 import { z } from 'zod';
 
 /**
@@ -12,29 +12,69 @@ const CreateSchema = z.object({
   scopes: z.array(z.string()).min(1),
 });
 
+const ORG_ID = 'org_aegis_demo';
+
 export async function GET() {
-  return apiSuccess({ apiKeys: apiKeys.map((k) => ({ ...k, signingSecret: undefined })) }, { requestId: generateRequestId() });
+  const requestId = generateRequestId();
+  const rows = await db.apiKey.findMany({
+    where: { organizationId: ORG_ID },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  // Never expose the signing secret hash. Scopes are CSV in DB; expose as array.
+  const apiKeys = rows.map((k) => ({
+    ...k,
+    scopes: k.scopes.split(',').filter(Boolean),
+    signingSecret: undefined,
+  }));
+
+  return apiSuccess({ apiKeys }, { requestId });
 }
 
 export async function POST(request: Request) {
   const requestId = generateRequestId();
   let body: unknown;
-  try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }
+  try {
+    body = await request.json();
+  } catch {
+    return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });
+  }
   const parsed = CreateSchema.safeParse(body);
-  if (!parsed.success) return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
+  if (!parsed.success)
+    return apiValidationError(
+      parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      requestId,
+    );
 
   // Generate the raw key — shown ONCE, then stored as a hash.
   const rawKey = `aegis_live_${crypto.randomUUID().replace(/-/g, '')}`;
-  const key = {
-    id: `key_${crypto.randomUUID().slice(0, 8)}`,
-    name: parsed.data.name,
-    prefix: rawKey.slice(0, 16),
-    scopes: parsed.data.scopes,
-    lastUsedAt: null,
-    createdAt: new Date().toISOString(),
-    revoked: false,
-  };
-  apiKeys.push(key);
+  const prefix = rawKey.slice(0, 16);
+
+  // Per §10: store SHA-256 hash, never the raw key.
+  const keyHash = await crypto.subtle
+    .digest('SHA-256', new TextEncoder().encode(rawKey))
+    .then((buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join(''));
+
+  const created = await db.apiKey.create({
+    data: {
+      organizationId: ORG_ID,
+      name: parsed.data.name,
+      keyHash,
+      keyPrefix: prefix,
+      scopes: parsed.data.scopes.join(','),
+      revoked: false,
+    },
+  });
+
   // Return the raw key ONCE — never retrievable again.
-  return apiSuccess({ ...key, key: rawKey, warning: 'This key is shown only once. Store it securely.' }, { requestId }, 201);
+  return apiSuccess(
+    {
+      ...created,
+      scopes: parsed.data.scopes,
+      key: rawKey,
+      warning: 'This key is shown only once. Store it securely.',
+    },
+    { requestId },
+    201,
+  );
 }

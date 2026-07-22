@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { NextResponse } from 'next/server';
-import { apiSuccess, apiError, apiValidationError, generateRequestId, type ApiError } from '@/lib/api-response';
+import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { getClientIp } from '@/lib/api-middleware';
-import { machines, deviceCommands, auditLogs } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * POST /api/v1/admin/machines/:machineId/commands
@@ -24,78 +23,92 @@ const CommandSchema = z.object({
 
 export async function POST(
   request: Request,
-  { params }: { params: Promise<{ machineId: string }> }
+  { params }: { params: Promise<{ machineId: string }> },
 ) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
   const { machineId } = await params;
 
-  const machine = machines.find((m) => m.id === machineId);
+  const machine = await db.machine.findUnique({ where: { id: machineId } });
   if (!machine) {
     return apiError('NOT_FOUND', `Machine ${machineId} not found`, { requestId });
   }
 
   let body: unknown;
-  try { body = await request.json(); } catch {
+  try {
+    body = await request.json();
+  } catch {
     return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });
   }
   const parsed = CommandSchema.safeParse(body);
   if (!parsed.success) {
-    return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
+    return apiValidationError(
+      parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      requestId,
+    );
   }
   const { type, reason, requiresDualControl } = parsed.data;
 
-  // WIPE_LICENSE default — require dual control unless explicitly opted out.
   const effectiveDualControl = type === 'WIPE_LICENSE' ? true : requiresDualControl;
 
-  // Create the command.
-  const command = {
-    id: `cmd_${crypto.randomUUID().slice(0, 12)}`,
-    machineId,
-    type,
-    reason,
-    issuedByUserId: 'usr_owner_001',
-    issuedBy: 'Avery Chen',
-    requiresDualControl: effectiveDualControl,
-    approvedByUserId: effectiveDualControl ? null : 'usr_owner_001',
-    issuedAt: new Date().toISOString(),
-    acknowledgedAt: null,
-    status: effectiveDualControl ? 'PENDING' as const : 'PENDING' as const,
-  };
-
-  deviceCommands.unshift(command);
-
-  // Update machine lock state immediately for LOCK/WIPE (the SDK picks it up
-  // on next heartbeat; for instant push, wire up the WebSocket/SSE channel).
-  if (type === 'LOCK') machine.lockState = 'LOCKED';
-  if (type === 'UNLOCK') machine.lockState = 'NORMAL';
-  if (type === 'WIPE_LICENSE') machine.lockState = 'WIPED';
-
-  // Audit log — every LOCK/WIPE is fully audit-logged per §8.12.
-  auditLogs.unshift({
-    id: `aud_${crypto.randomUUID().slice(0, 12)}`,
-    actorId: 'usr_owner_001',
-    actor: 'Avery Chen',
-    action: `machine.${type.toLowerCase()}`,
-    targetType: 'Machine',
-    targetId: machineId,
-    targetLabel: machine.name ?? machineId,
-    ip,
-    metadata: {
+  const command = await db.deviceCommand.create({
+    data: {
+      machineId,
+      type,
       reason,
-      commandId: command.id,
-      dualControl: effectiveDualControl,
-      approvedBy: effectiveDualControl ? null : 'usr_owner_001',
-      requestId,
+      issuedByUserId: 'usr_owner_001',
+      issuedByName: 'Avery Chen',
+      requiresDualControl: effectiveDualControl,
+      approvedByUserId: effectiveDualControl ? null : 'usr_owner_001',
+      approvedByName: effectiveDualControl ? null : 'Avery Chen',
+      status: 'PENDING',
+      metadata: JSON.stringify({ requestId }),
     },
-    createdAt: new Date().toISOString(),
   });
 
-  return apiSuccess({
-    command,
-    machineLockState: machine.lockState,
-    message: effectiveDualControl
-      ? 'Command queued — awaiting second admin approval'
-      : 'Command queued — will be delivered on next heartbeat or instant push',
-  }, { requestId });
+  let newLockState = machine.lockState;
+  if (type === 'LOCK') newLockState = 'LOCKED';
+  if (type === 'UNLOCK') newLockState = 'NORMAL';
+  if (type === 'WIPE_LICENSE') newLockState = 'WIPED';
+  if (newLockState !== machine.lockState) {
+    await db.machine.update({
+      where: { id: machineId },
+      data: { lockState: newLockState },
+    });
+  }
+
+  await db.auditLog.create({
+    data: {
+      organizationId: 'org_aegis_demo',
+      actorId: 'usr_owner_001',
+      actorName: 'Avery Chen',
+      action: `machine.${type.toLowerCase()}`,
+      targetType: 'Machine',
+      targetId: machineId,
+      targetLabel: machine.name ?? machineId,
+      ip,
+      metadata: JSON.stringify({
+        reason,
+        commandId: command.id,
+        dualControl: effectiveDualControl,
+        approvedBy: effectiveDualControl ? null : 'usr_owner_001',
+        requestId,
+      }),
+    },
+  });
+
+  return apiSuccess(
+    {
+      command: {
+        ...command,
+        issuedBy: command.issuedByName,
+        metadata: command.metadata ? JSON.parse(command.metadata) : null,
+      },
+      machineLockState: newLockState,
+      message: effectiveDualControl
+        ? 'Command queued — awaiting second admin approval'
+        : 'Command queued — will be delivered on next heartbeat or instant push',
+    },
+    { requestId },
+  );
 }

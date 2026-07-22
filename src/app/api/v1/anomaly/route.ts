@@ -1,5 +1,5 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
-import { tamperSignals, machines, customers, licenses } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * GET /api/v1/anomaly
@@ -11,15 +11,30 @@ import { tamperSignals, machines, customers, licenses } from '@/lib/mock-data';
 export async function GET() {
   const requestId = generateRequestId();
 
-  const anomalies = tamperSignals.map((signal) => {
-    const machine = machines.find((m) => m.id === signal.machineId);
-    const license = machine ? licenses.find((l) => l.id === machine.licenseId) : null;
-    const customer = license ? customers.find((c) => c.id === license.customerId) : null;
+  const signals = await db.tamperSignal.findMany({
+    include: {
+      machine: {
+        select: {
+          id: true,
+          name: true,
+          license: {
+            select: {
+              customer: { select: { name: true, countryFlag: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { riskScore: 'desc' },
+  });
 
+  const anomalies = signals.map((signal) => {
+    const customer = signal.machine?.license?.customer;
     // Explainable AI — top contributing factors
     const factors: { factor: string; contribution: number }[] = [];
+    const meta = signal.metadata ? (JSON.parse(signal.metadata) as Record<string, unknown>) : {};
+
     if (signal.signalType === 'fingerprint_fanout') {
-      const fanout = signal.metadata as { distinct_fps_24h?: number };
       factors.push({ factor: 'Distinct fingerprints (24h)', contribution: 40 });
       factors.push({ factor: 'Exceeds seat limit', contribution: 30 });
       factors.push({ factor: 'Geographic spread', contribution: 18 });
@@ -42,15 +57,21 @@ export async function GET() {
 
     return {
       signalId: signal.id,
-      machineName: machine?.name ?? 'Unknown',
+      machineName: signal.machine?.name ?? 'Unknown',
       customerName: customer?.name ?? 'Unknown',
       customerFlag: customer?.countryFlag ?? '🏴',
       signalType: signal.signalType,
       anomalyScore: signal.riskScore,
       riskLevel: signal.riskScore >= 80 ? 'high' : signal.riskScore >= 50 ? 'medium' : 'low',
       factors,
-      detectedAt: signal.createdAt,
-      recommendedAction: signal.riskScore >= 80 ? 'Auto-LOCK (policy-automated)' : signal.riskScore >= 50 ? 'Flag for review' : 'Log only',
+      detectedAt: signal.createdAt.toISOString(),
+      recommendedAction:
+        signal.riskScore >= 80
+          ? 'Auto-LOCK (policy-automated)'
+          : signal.riskScore >= 50
+            ? 'Flag for review'
+            : 'Log only',
+      metadata: meta,
     };
   });
 

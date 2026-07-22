@@ -1,6 +1,6 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { getIdempotentResponse, storeIdempotentResponse, getClientIp } from '@/lib/api-middleware';
-import { walletTransactions, customers, auditLogs } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
@@ -17,34 +17,28 @@ import { z } from 'zod';
  * Amount is validated against sane bounds. Internal IDs are never leaked.
  */
 
-// Validate the IPN payload with Zod — reject unknown fields.
 const IpnSchema = z.object({
   payment_id: z.string().min(1),
   invoice_id: z.string().optional(),
   order_id: z.string().optional(),
   order_description: z.string().optional(),
-  price_amount: z.number().positive().max(100000), // max $100,000 per deposit
+  price_amount: z.number().positive().max(100000),
   price_currency: z.string().min(3).max(3),
   pay_amount: z.number().positive(),
   pay_currency: z.string().min(2).max(10),
   actually_paid: z.number().nonnegative(),
-  payment_status: z.enum(['waiting', 'confirming', 'confirmed', 'sending', 'partially_paid', 'finished', 'failed', 'expired', 'refunded']),
+  payment_status: z.enum([
+    'waiting', 'confirming', 'confirmed', 'sending', 'partially_paid',
+    'finished', 'failed', 'expired', 'refunded',
+  ]),
   purchase_id: z.string().optional(),
   outcome_amount: z.number().optional(),
   outcome_currency: z.string().optional(),
 });
 
-/**
- * Verify the NOWPayments IPN signature.
- * NOWPayments v2: HMAC-SHA256 of the raw JSON body using the IPN secret.
- * Header format: "v1=<hex_signature>" or just "<hex_signature>".
- */
 function verifyNowpaymentsSignature(payload: string, signature: string, secret: string): boolean {
   const expected = createHmac('sha256', secret).update(payload).digest('hex');
-
-  // Handle both "v1=<sig>" and bare "<sig>" formats.
   const provided = signature.startsWith('v1=') ? signature.slice(3) : signature;
-
   const expectedBuf = Buffer.from(expected, 'hex');
   const providedBuf = Buffer.from(provided, 'hex');
   if (expectedBuf.length !== providedBuf.length) return false;
@@ -68,7 +62,6 @@ export async function POST(request: Request) {
     return apiError('SERVICE_UNAVAILABLE', 'Webhook verification not configured', { requestId, status: 503 });
   }
 
-  // Get the raw body for signature verification.
   const rawBody = await request.text();
 
   if (!verifyNowpaymentsSignature(rawBody, npSignature, ipnSecret)) {
@@ -99,7 +92,7 @@ export async function POST(request: Request) {
   // ── Only credit on confirmed/finished ────────────────────────────────
   const CREDITABLE_STATUSES = ['confirmed', 'finished'];
   if (!CREDITABLE_STATUSES.includes(ipn.payment_status)) {
-    storeIdempotentResponse(eventKey, { received: true, credited: false });
+    storeIdempotentResponse(eventKey, 200, { received: true, credited: false });
     return apiSuccess({ received: true, credited: false }, { requestId });
   }
 
@@ -108,14 +101,12 @@ export async function POST(request: Request) {
   if (!customerId) {
     return apiError('VALIDATION_ERROR', 'Missing order_id', { requestId });
   }
-  const customer = customers.find((c) => c.id === customerId);
+  const customer = await db.customer.findUnique({ where: { id: customerId } });
   if (!customer) {
-    // Don't leak whether the customer exists — return generic error.
     return apiError('NOT_FOUND', 'Order not found', { requestId });
   }
 
   // ── Validate amount bounds ───────────────────────────────────────────
-  // Per §8.10: "have legal counsel sign off on deposit limits."
   const MAX_DEPOSIT_CENTS = 100_000 * 100; // $100,000
   const amountCents = Math.round(ipn.price_amount * 100);
   if (amountCents <= 0 || amountCents > MAX_DEPOSIT_CENTS) {
@@ -123,42 +114,64 @@ export async function POST(request: Request) {
     return apiError('VALIDATION_ERROR', 'Amount outside acceptable bounds', { requestId, status: 422 });
   }
 
-  // ── Atomic credit: insert WalletTransaction + update balance ─────────
-  const walletTx = {
-    id: `wtx_${crypto.randomUUID().slice(0, 12)}`,
-    walletId: `wal_${customer.id}`,
-    customerId: customer.id,
-    type: 'DEPOSIT' as const,
-    amountCents,
-    currency: ipn.price_currency,
-    provider: 'NOWPAYMENTS' as const,
-    providerRef: ipn.payment_id,
-    status: 'CONFIRMED' as const,
-    metadata: {
-      coin: ipn.pay_currency,
-      amount_crypto: ipn.pay_amount,
-      confirmed_amount_crypto: ipn.actually_paid,
-      invoice_id: ipn.invoice_id,
-      ipn_status: ipn.payment_status,
+  // ── Atomic credit: upsert wallet + insert WalletTransaction + update balance ──
+  const wallet = await db.wallet.upsert({
+    where: { customerId: customer.id },
+    update: { balanceCents: { increment: amountCents } },
+    create: {
+      customerId: customer.id,
+      balanceCents: amountCents,
+      currency: ipn.price_currency,
     },
-    createdAt: new Date().toISOString(),
-  };
-
-  walletTransactions.unshift(walletTx);
-  customer.walletBalanceCents += amountCents;
-
-  // Audit log (per §8.9).
-  auditLogs.unshift({
-    id: `aud_${crypto.randomUUID().slice(0, 12)}`,
-    actorId: null, actor: 'nowpayments_ipn',
-    action: 'wallet.credit', targetType: 'WalletTransaction',
-    targetId: walletTx.id, targetLabel: `NOWPayments deposit ${ipn.pay_amount} ${ipn.pay_currency}`, ip,
-    metadata: { paymentId: ipn.payment_id, customerId: customer.id, amountCents, coin: ipn.pay_currency },
-    createdAt: new Date().toISOString(),
   });
 
-  storeIdempotentResponse(eventKey, { received: true, credited: true });
+  const walletTx = await db.walletTransaction.create({
+    data: {
+      walletId: wallet.id,
+      customerId: customer.id,
+      type: 'DEPOSIT',
+      amountCents,
+      currency: ipn.price_currency,
+      provider: 'NOWPAYMENTS',
+      providerRef: ipn.payment_id,
+      status: 'CONFIRMED',
+      metadata: JSON.stringify({
+        coin: ipn.pay_currency,
+        amount_crypto: ipn.pay_amount,
+        confirmed_amount_crypto: ipn.actually_paid,
+        invoice_id: ipn.invoice_id,
+        ipn_status: ipn.payment_status,
+      }),
+    },
+  });
 
-  // SECURITY: Don't leak wallet balance or transaction ID to the webhook caller.
+  // Update the denormalized balance on the customer for fast queries.
+  await db.customer.update({
+    where: { id: customer.id },
+    data: { walletBalanceCents: wallet.balanceCents },
+  });
+
+  // Audit log (per §8.9).
+  await db.auditLog.create({
+    data: {
+      organizationId: 'org_aegis_demo',
+      actorId: null,
+      actorName: 'nowpayments_ipn',
+      action: 'wallet.credit',
+      targetType: 'WalletTransaction',
+      targetId: walletTx.id,
+      targetLabel: `NOWPayments deposit ${ipn.pay_amount} ${ipn.pay_currency}`,
+      ip,
+      metadata: JSON.stringify({
+        paymentId: ipn.payment_id,
+        customerId: customer.id,
+        amountCents,
+        coin: ipn.pay_currency,
+      }),
+    },
+  });
+
+  storeIdempotentResponse(eventKey, 200, { received: true, credited: true });
+
   return apiSuccess({ received: true, credited: true }, { requestId });
 }

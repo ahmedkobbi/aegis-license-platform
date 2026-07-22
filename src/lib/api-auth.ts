@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { apiKeys } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 import { apiError, generateRequestId } from './api-response';
 import type { NextRequest } from 'next/server';
 
@@ -9,14 +9,6 @@ import type { NextRequest } from 'next/server';
  * Per master spec §8.7:
  *   "API-key auth (scoped, rotatable, rate-limited) for server-to-server
  *    calls; user JWTs for portal/desktop end-user calls."
- *
- * Usage in a route:
- *   import { requireApiKey } from '@/lib/api-auth';
- *   export async function GET(request: NextRequest) {
- *     const auth = requireApiKey(request);
- *     if (!auth.ok) return auth.response;
- *     // auth.scopes contains the allowed scopes
- *   }
  *
  * Keys are stored as SHA-256 hashes — the raw key is shown once at
  * creation and never retrievable again.
@@ -30,7 +22,7 @@ export interface ApiKeyAuth {
   organizationId?: string;
 }
 
-export function requireApiKey(request: NextRequest | Request): ApiKeyAuth {
+export async function requireApiKey(request: NextRequest | Request): Promise<ApiKeyAuth> {
   const requestId = generateRequestId();
   const apiKey = request.headers.get('x-api-key');
 
@@ -44,15 +36,15 @@ export function requireApiKey(request: NextRequest | Request): ApiKeyAuth {
     };
   }
 
-  // Hash the key for lookup (same as the NestJS ApiKeyStrategy).
+  // Hash the key for constant-time DB lookup.
   const keyHash = createHash('sha256').update(apiKey).digest('hex');
 
-  // Look up the key — in production this hits Prisma.
-  // For demo: check against the mock apiKeys array (comparing prefix).
-  const keyPrefix = apiKey.slice(0, 16);
-  const record = apiKeys.find((k) => k.prefix === keyPrefix && !k.revoked);
+  const record = await db.apiKey.findUnique({
+    where: { keyHash },
+    select: { id: true, scopes: true, organizationId: true, revoked: true },
+  });
 
-  if (!record) {
+  if (!record || record.revoked) {
     return {
       ok: false,
       response: Response.json(
@@ -62,11 +54,14 @@ export function requireApiKey(request: NextRequest | Request): ApiKeyAuth {
     };
   }
 
+  // Update lastUsedAt (fire-and-forget — don't block the response on it).
+  db.apiKey.update({ where: { id: record.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
+
   return {
     ok: true,
     keyId: record.id,
-    scopes: record.scopes,
-    organizationId: 'org_aegis_demo',
+    scopes: record.scopes.split(',').filter(Boolean),
+    organizationId: record.organizationId,
   };
 }
 

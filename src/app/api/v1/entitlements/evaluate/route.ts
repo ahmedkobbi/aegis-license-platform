@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { evaluateAllEntitlements, evaluateEntitlement } from '@/lib/entitlements';
-import { customers, licenses } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * GET /api/v1/entitlements/evaluate?licenseId=X&customerId=Y
@@ -19,21 +19,38 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const licenseId = url.searchParams.get('licenseId');
   const customerId = url.searchParams.get('customerId');
-  const flagKey = url.searchParams.get('flag'); // optional — if provided, evaluate only this flag
+  const flagKey = url.searchParams.get('flag');
 
   if (!customerId && !licenseId) {
     return apiError('VALIDATION_ERROR', 'Either licenseId or customerId is required', { requestId });
   }
 
-  // Resolve customer + plan from licenseId or customerId.
-  let customer = customerId ? customers.find((c) => c.id === customerId) : null;
-  let license = licenseId ? licenses.find((l) => l.id === licenseId) : null;
+  // Resolve customer + license from DB.
+  let customer: { id: string; plan: string } | null = null;
+  let license: { id: string; customerId: string } | null = null;
 
-  if (!customer && license) {
-    customer = customers.find((c) => c.id === license!.customerId) ?? null;
-  }
-  if (!license && customer) {
-    license = licenses.find((l) => l.customerId === customer!.id) ?? null;
+  if (licenseId) {
+    license = await db.license.findUnique({
+      where: { id: licenseId },
+      select: { id: true, customerId: true },
+    });
+    if (license) {
+      customer = await db.customer.findUnique({
+        where: { id: license.customerId },
+        select: { id: true, plan: true },
+      });
+    }
+  } else if (customerId) {
+    customer = await db.customer.findUnique({
+      where: { id: customerId },
+      select: { id: true, plan: true },
+    });
+    if (customer) {
+      license = await db.license.findFirst({
+        where: { customerId: customer.id },
+        select: { id: true, customerId: true },
+      });
+    }
   }
 
   if (!customer) {
@@ -57,5 +74,11 @@ export async function GET(request: Request) {
   }
 
   const evaluations = evaluateAllEntitlements(context);
-  return apiSuccess({ evaluations, context: { customerId: customer.id, plan: customer.plan, licenseId: license?.id ?? null } }, { requestId });
+  return apiSuccess(
+    {
+      evaluations,
+      context: { customerId: customer.id, plan: customer.plan, licenseId: license?.id ?? null },
+    },
+    { requestId },
+  );
 }

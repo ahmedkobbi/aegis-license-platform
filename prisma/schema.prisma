@@ -140,9 +140,12 @@ model Customer {
   organization     Organization @relation(fields: [organizationId], references: [id])
   email            String
   name             String?
+  plan             String   @default("starter")
   stripeCustomerId String?  @unique
   locale           String   @default("en")
   country          String?
+  countryFlag      String?
+  walletBalanceCents Int    @default(0)
   createdAt        DateTime @default(now())
   licenses         License[]
   wallet           Wallet?
@@ -155,21 +158,23 @@ model Customer {
 }
 
 model License {
-  id         String   @id @default(cuid())
-  key        String   @unique
-  productId  String
-  product    Product  @relation(fields: [productId], references: [id])
-  policyId   String
-  policy     Policy   @relation(fields: [policyId], references: [id])
-  customerId String
-  customer   Customer @relation(fields: [customerId], references: [id])
-  status     String   @default("ACTIVE")
-  issuedAt   DateTime @default(now())
-  expiresAt  DateTime?
-  metadata   String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  machines   Machine[]
+  id           String   @id @default(cuid())
+  key          String   @unique
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id])
+  policyId     String
+  policy       Policy   @relation(fields: [policyId], references: [id])
+  customerId   String
+  customer     Customer @relation(fields: [customerId], references: [id])
+  status       String   @default("ACTIVE")
+  issuedAt     DateTime @default(now())
+  expiresAt    DateTime?
+  entitlements String?
+  certificate  String?
+  metadata     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  machines     Machine[]
 
   @@index([customerId])
   @@index([status])
@@ -184,6 +189,7 @@ model Machine {
   os            String?
   appVersion    String?
   country       String?
+  countryFlag   String?
   activatedAt   DateTime @default(now())
   lastSeenAt    DateTime @default(now())
   deactivatedAt DateTime?
@@ -203,8 +209,10 @@ model DeviceCommand {
   type                String
   reason              String
   issuedByUserId      String?
+  issuedByName        String?
   requiresDualControl Boolean  @default(false)
   approvedByUserId    String?
+  approvedByName      String?
   issuedAt            DateTime @default(now())
   acknowledgedAt      DateTime?
   status              String   @default("PENDING")
@@ -287,6 +295,7 @@ model ApiKey {
   scopes       String
   lastUsedAt   DateTime?
   revokedAt    DateTime?
+  revoked      Boolean  @default(false)
   createdAt    DateTime @default(now())
 
   @@index([organizationId])
@@ -309,9 +318,11 @@ model AuditLog {
   id         String   @id @default(cuid())
   organizationId String
   actorId     String?
+  actorName   String?
   action      String
   targetType  String
   targetId    String
+  targetLabel String?
   ip          String?
   userAgent   String?
   metadata    String?
@@ -338,9 +349,11 @@ model SupportTicket {
   id         String   @id @default(cuid())
   customerId String
   customer   Customer  @relation(fields: [customerId], references: [id])
+  customerName String?
   subject    String
   status     String   @default("OPEN")
   priority   String   @default("NORMAL")
+  messages   String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

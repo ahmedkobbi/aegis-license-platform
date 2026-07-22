@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { apiSuccess, apiError, apiValidationError, rateLimitResponse, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getRateLimitConfig, getIdempotentResponse, storeIdempotentResponse, getClientIp, getUserAgent } from '@/lib/api-middleware';
 import { signLicenseCertificate, getSigningPublicKeyHex } from '@/lib/signing';
-import { licenses, machines, policies, customers, products, auditLogs } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * POST /api/v1/licenses/activate
@@ -25,12 +25,10 @@ export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
   const userAgent = getUserAgent(request.headers);
 
-  // Rate limiting
   const rlConfig = getRateLimitConfig('POST', '/v1/licenses/activate');
   const rl = checkRateLimit(`rl:activate:${ip}`, rlConfig);
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter ?? 60, requestId);
 
-  // Idempotency
   const idempotencyKey = request.headers.get('idempotency-key');
   if (idempotencyKey) {
     const cached = getIdempotentResponse(`activate:${idempotencyKey}`);
@@ -42,19 +40,29 @@ export async function POST(request: Request) {
     }
   }
 
-  // Parse + validate
   let body: unknown;
-  try { body = await request.json(); } catch {
+  try {
+    body = await request.json();
+  } catch {
     return apiError('VALIDATION_ERROR', 'Request body is not valid JSON', { requestId });
   }
   const parsed = ActivateSchema.safeParse(body);
   if (!parsed.success) {
-    return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
+    return apiValidationError(
+      parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      requestId,
+    );
   }
   const { licenseKey, fingerprint, machineName, os, appVersion } = parsed.data;
 
-  // Business logic
-  const license = licenses.find((l) => l.key === licenseKey);
+  // Load license + policy + product in a single round-trip.
+  const license = await db.license.findUnique({
+    where: { key: licenseKey },
+    include: {
+      policy: true,
+      product: { select: { name: true } },
+    },
+  });
   // SECURITY: Don't echo the license key back in the error message —
   // prevents information disclosure / key enumeration.
   if (!license) return apiError('NOT_FOUND', 'License not found', { requestId });
@@ -64,44 +72,103 @@ export async function POST(request: Request) {
   if (license.status === 'SUSPENDED') return apiError('LICENSE_SUSPENDED', 'This license is suspended', { requestId });
   if (license.status === 'EXPIRED') return apiError('LICENSE_EXPIRED', 'This license has expired', { requestId });
 
-  const policy = policies.find((p) => p.id === license.policyId);
+  const policy = license.policy;
   const maxActivations = policy?.maxActivations ?? 1;
-  const existingMachines = machines.filter((m) => m.licenseId === license.id && !m.deactivatedAt && m.fingerprint !== fingerprint);
-  const alreadyActivated = machines.some((m) => m.licenseId === license.id && m.fingerprint === fingerprint && !m.deactivatedAt);
 
-  if (!alreadyActivated && existingMachines.length >= maxActivations) {
-    return apiError('MAX_ACTIVATIONS_REACHED', `All ${maxActivations} seats are in use`, { requestId, details: { maxActivations, currentActivations: existingMachines.length } });
-  }
-
-  // Sign the certificate
-  const now = Math.floor(Date.now() / 1000);
-  const expiresAt = license.expiresAt ? Math.floor(new Date(license.expiresAt).getTime() / 1000) : now + 365 * 86_400;
-  const certificate = signLicenseCertificate({
-    iss: 'https://api.aegis-demo.io', sub: license.id, cust: license.customerId,
-    fp: fingerprint, ent: license.entitlements, iat: now, exp: expiresAt, nonce: crypto.randomUUID(),
+  // Check existing activations (excluding this fingerprint).
+  const existingMachines = await db.machine.findMany({
+    where: {
+      licenseId: license.id,
+      deactivatedAt: null,
+      fingerprint: { not: fingerprint },
+    },
+    select: { id: true },
+  });
+  const alreadyActivated = await db.machine.findFirst({
+    where: { licenseId: license.id, fingerprint, deactivatedAt: null },
+    select: { id: true },
   });
 
-  const customer = customers.find((c) => c.id === license.customerId);
-  const product = products.find((p) => p.id === license.productId);
+  if (!alreadyActivated && existingMachines.length >= maxActivations) {
+    return apiError('MAX_ACTIVATIONS_REACHED', `All ${maxActivations} seats are in use`, {
+      requestId,
+      details: { maxActivations, currentActivations: existingMachines.length },
+    });
+  }
+
+  // Upsert the machine record (idempotent for repeat activations).
+  const machine = await db.machine.upsert({
+    where: { licenseId_fingerprint: { licenseId: license.id, fingerprint } },
+    update: {
+      name: machineName,
+      os,
+      appVersion,
+      lastSeenAt: new Date(),
+      deactivatedAt: null,
+    },
+    create: {
+      licenseId: license.id,
+      fingerprint,
+      name: machineName,
+      os,
+      appVersion,
+      activatedAt: new Date(),
+      lastSeenAt: new Date(),
+      lockState: 'NORMAL',
+    },
+  });
+
+  // Sign the certificate.
+  const entitlements = license.entitlements ? JSON.parse(license.entitlements) : {};
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = license.expiresAt ? Math.floor(license.expiresAt.getTime() / 1000) : now + 365 * 86_400;
+  const certificate = signLicenseCertificate({
+    iss: 'https://api.aegis-demo.io',
+    sub: license.id,
+    cust: license.customerId,
+    fp: fingerprint,
+    ent: entitlements,
+    iat: now,
+    exp: expiresAt,
+    nonce: crypto.randomUUID(),
+  });
+
+  // Persist the certificate on the license row (for revocation tracking).
+  await db.license.update({
+    where: { id: license.id },
+    data: { certificate },
+  });
 
   const responseBody = {
     activationId: `act_${crypto.randomUUID().slice(0, 12)}`,
     certificate,
     expiresAt: new Date(expiresAt * 1000).toISOString(),
-    entitlements: license.entitlements,
+    entitlements,
     nextHeartbeatBy: new Date((now + (policy?.heartbeatHours ?? 24) * 3600) * 1000).toISOString(),
-    // SECURITY: Don't leak customer email — only return product name.
-    license: { id: license.id, key: license.key, status: license.status, product: product?.name },
+    license: { id: license.id, key: license.key, status: license.status, product: license.product?.name },
     signingPublicKey: getSigningPublicKeyHex(),
   };
 
-  // Audit log
-  auditLogs.unshift({
-    id: `aud_${crypto.randomUUID().slice(0, 12)}`, actorId: 'usr_system', actor: 'system:activate',
-    action: 'machine.activated', targetType: 'Machine',
-    targetId: `mch_${crypto.randomUUID().slice(0, 12)}`, targetLabel: machineName, ip,
-    metadata: { licenseId: license.id, fingerprint: fingerprint.slice(0, 16) + '...', os, appVersion, userAgent, requestId },
-    createdAt: new Date().toISOString(),
+  // Audit log — append-only.
+  await db.auditLog.create({
+    data: {
+      organizationId: 'org_aegis_demo',
+      actorId: 'usr_system',
+      actorName: 'system:activate',
+      action: 'machine.activated',
+      targetType: 'Machine',
+      targetId: machine.id,
+      targetLabel: machineName,
+      ip,
+      metadata: JSON.stringify({
+        licenseId: license.id,
+        fingerprint: fingerprint.slice(0, 16) + '...',
+        os,
+        appVersion,
+        userAgent,
+        requestId,
+      }),
+    },
   });
 
   if (idempotencyKey) storeIdempotentResponse(`activate:${idempotencyKey}`, 200, responseBody);

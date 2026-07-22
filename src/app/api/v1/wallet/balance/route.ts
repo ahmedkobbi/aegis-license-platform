@@ -1,5 +1,5 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
-import { customers, walletTransactions } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * GET /api/v1/wallet/balance
@@ -7,8 +7,25 @@ import { customers, walletTransactions } from '@/lib/mock-data';
  */
 export async function GET() {
   const requestId = generateRequestId();
-  const total = customers.reduce((s, c) => s + c.walletBalanceCents, 0);
-  const stripeTotal = walletTransactions.filter((w) => w.provider === 'STRIPE' && w.status === 'CONFIRMED').reduce((s, w) => s + w.amountCents, 0);
-  const nowpayTotal = walletTransactions.filter((w) => w.provider === 'NOWPAYMENTS' && w.status === 'CONFIRMED').reduce((s, w) => s + w.amountCents, 0);
-  return apiSuccess({ totalBalanceCents: total, stripeTotalCents: stripeTotal, nowpaymentsTotalCents: nowpayTotal }, { requestId });
+
+  const [totalAgg, stripeAgg, nowpayAgg] = await Promise.all([
+    db.customer.aggregate({ _sum: { walletBalanceCents: true } }),
+    db.walletTransaction.aggregate({
+      where: { provider: 'STRIPE', status: 'CONFIRMED' },
+      _sum: { amountCents: true },
+    }),
+    db.walletTransaction.aggregate({
+      where: { provider: 'NOWPAYMENTS', status: 'CONFIRMED' },
+      _sum: { amountCents: true },
+    }),
+  ]);
+
+  return apiSuccess(
+    {
+      totalBalanceCents: totalAgg._sum.walletBalanceCents ?? 0,
+      stripeTotalCents: stripeAgg._sum.amountCents ?? 0,
+      nowpaymentsTotalCents: nowpayAgg._sum.amountCents ?? 0,
+    },
+    { requestId },
+  );
 }

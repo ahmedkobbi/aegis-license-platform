@@ -1,6 +1,6 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { computeUsage, flagByKey, computeRollups } from '@/lib/entitlements';
-import { customers } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * GET /api/v1/usage/current?customerId=X&feature=Y
@@ -20,10 +20,13 @@ export async function GET(request: Request) {
   // Admin mode — return all rollups for the dashboard.
   if (!customerId) {
     const rollups = computeRollups();
-    return apiSuccess({ rollups }, { requestId, meta: { total: rollups.length } });
+    return apiSuccess({ rollups }, { requestId, total: rollups.length });
   }
 
-  const customer = customers.find((c) => c.id === customerId);
+  const customer = await db.customer.findUnique({
+    where: { id: customerId },
+    select: { id: true },
+  });
   if (!customer) {
     return apiError('NOT_FOUND', `Customer ${customerId} not found`, { requestId });
   }
@@ -38,5 +41,5 @@ export async function GET(request: Request) {
 
   // Return all metered features for this customer.
   const rollups = computeRollups().filter((r) => r.customerId === customerId);
-  return apiSuccess({ customerId, rollups }, { requestId, meta: { total: rollups.length } });
+  return apiSuccess({ customerId, rollups }, { requestId, total: rollups.length });
 }

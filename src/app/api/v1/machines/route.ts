@@ -1,5 +1,5 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
-import { machines, licenses, customers } from '@/lib/mock-data';
+import { db } from '@/lib/db';
 
 /**
  * GET /api/v1/machines
@@ -14,29 +14,48 @@ export async function GET(request: Request) {
   const lockState = url.searchParams.get('lockState');
   const q = url.searchParams.get('q');
 
-  let filtered = machines;
-  if (lockState && lockState !== 'ALL') filtered = filtered.filter((m) => m.lockState === lockState);
-  if (q) {
-    const lower = q.toLowerCase();
-    filtered = filtered.filter((m) => {
-      const license = licenses.find((l) => l.id === m.licenseId);
-      const customer = license ? customers.find((c) => c.id === license.customerId) : null;
-      const haystack = `${m.name} ${m.os} ${m.fingerprint} ${customer?.email ?? ''} ${customer?.name ?? ''}`.toLowerCase();
-      return haystack.includes(lower);
-    });
-  }
+  const where = {
+    ...(lockState && lockState !== 'ALL' ? { lockState } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q } },
+            { os: { contains: q } },
+            { fingerprint: { contains: q } },
+            { license: { customer: { email: { contains: q } } } },
+            { license: { customer: { name: { contains: q } } } },
+          ],
+        }
+      : {}),
+  };
 
-  const paginated = filtered.slice(offset, offset + limit);
-  const enriched = paginated.map((m) => {
-    const license = licenses.find((l) => l.id === m.licenseId);
-    const customer = license ? customers.find((c) => c.id === license.customerId) : null;
-    return {
-      ...m,
-      licenseKey: license?.key ?? null,
-      customerName: customer?.name ?? null,
-      customerEmail: customer?.email ?? null,
-    };
-  });
+  const [total, rows] = await Promise.all([
+    db.machine.count({ where }),
+    db.machine.findMany({
+      where,
+      skip: offset,
+      take: limit,
+      orderBy: { lastSeenAt: 'desc' },
+      include: {
+        license: {
+          select: {
+            key: true,
+            customer: { select: { name: true, email: true } },
+          },
+        },
+      },
+    }),
+  ]);
 
-  return apiSuccess({ machines: enriched }, { requestId, meta: { total: filtered.length, page, pageSize: limit } });
+  const machines = rows.map((m) => ({
+    ...m,
+    licenseKey: m.license?.key ?? null,
+    customerName: m.license?.customer?.name ?? null,
+    customerEmail: m.license?.customer?.email ?? null,
+  }));
+
+  return apiSuccess(
+    { machines },
+    { requestId, total, page, pageSize: limit },
+  );
 }
