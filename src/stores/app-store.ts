@@ -6,12 +6,14 @@ import { persist } from 'zustand/middleware';
 export type ViewKey =
   | 'overview'
   | 'licenses'
+  | 'lifecycle'
   | 'customers'
   | 'machines'
   | 'audit'
   | 'wallet'
   | 'usage'
   | 'entitlements'
+  | 'sessions'
   | 'support'
   | 'settings';
 

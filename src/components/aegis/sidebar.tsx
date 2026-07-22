@@ -12,6 +12,8 @@ import {
   Settings,
   Gauge,
   Layers,
+  GitBranch,
+  MonitorCog,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -41,10 +43,12 @@ export function Sidebar() {
   const items: NavItem[] = [
     { key: 'overview', label: t('nav.dashboard'), icon: LayoutDashboard, group: 'overview' },
     { key: 'licenses', label: t('nav.licenses'), icon: KeyRound, group: 'overview', badge: 15 },
+    { key: 'lifecycle', label: 'Lifecycle', icon: GitBranch, group: 'overview' },
     { key: 'customers', label: t('nav.customers'), icon: Users, group: 'overview', badge: 12 },
     { key: 'usage', label: 'Usage', icon: Gauge, group: 'overview' },
     { key: 'entitlements', label: 'Entitlements', icon: Layers, group: 'overview' },
     { key: 'machines', label: t('nav.machines'), icon: MonitorSmartphone, group: 'security', badge: 17 },
+    { key: 'sessions', label: 'Sessions', icon: MonitorCog, group: 'security' },
     { key: 'audit', label: t('nav.audit'), icon: ScrollText, group: 'security' },
     { key: 'wallet', label: t('nav.wallet'), icon: Wallet, group: 'commerce' },
     { key: 'support', label: t('nav.support'), icon: LifeBuoy, group: 'commerce', badge: 3 },

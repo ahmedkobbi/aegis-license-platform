@@ -1,0 +1,406 @@
+openapi: 3.1.0
+info:
+  title: Aegis API
+  description: |
+    Enterprise Licensing, Entitlement & Authentication Platform API.
+
+    The Aegis API is the single source of truth for identity and licensing.
+    Everything else — the admin dashboard, customer portal, and the Desktop
+    SaaS app itself — is a client of this API.
+
+    ## Authentication
+    - **User JWTs** (Bearer token) for portal/desktop end-user calls
+    - **API keys** (`Authorization: Bearer aegis_live_...`) for server-to-server calls
+    - **OAuth 2.0 Device Authorization Grant** (RFC 8628) for desktop apps
+
+    ## Idempotency
+    Every mutating endpoint accepts an `Idempotency-Key` header. If the same
+    key is sent twice, the second request returns the cached response.
+
+    ## Rate limiting
+    | Endpoint | Limit |
+    |---|---|
+    | POST /v1/auth/login | 10/min |
+    | POST /v1/auth/refresh | 10/min |
+    | POST /v1/licenses/activate | 100/min |
+    | POST /v1/licenses/heartbeat | 200/min |
+    | POST /v1/validate | 200/min |
+    | All other mutating | 60/min |
+    | All read | 300/min |
+
+  version: 1.0.0
+  contact:
+    name: Aegis Support
+    email: support@aegis-demo.io
+  license:
+    name: MIT
+
+servers:
+  - url: https://api.aegis-demo.io
+    description: Production
+  - url: https://staging-api.aegis-demo.io
+    description: Staging
+  - url: http://localhost:3000/api
+    description: Local dev
+
+tags:
+  - name: Licenses
+    description: License activation, validation, heartbeat, and deactivation
+  - name: Entitlements
+    description: Feature flag evaluation and usage metering
+  - name: Auth
+    description: Authentication and token management
+  - name: Webhooks
+    description: Inbound webhook receivers (Stripe, NOWPayments)
+  - name: Admin
+    description: Admin-only operations (machine commands)
+  - name: Realtime
+    description: Server-Sent Events for instant push
+
+paths:
+  /v1/licenses/activate:
+    post:
+      tags: [Licenses]
+      summary: Activate a license on a machine
+      description: |
+        Binds a license to a hashed hardware fingerprint and issues a
+        cryptographically signed offline certificate (Ed25519 / EdDSA).
+        The SDK verifies the certificate locally — no network round-trip
+        required to unlock the app.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+          description: Prevents duplicate activations from retries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [licenseKey, fingerprint, machineName, os, appVersion]
+              properties:
+                licenseKey:
+                  type: string
+                  pattern: '^AEGIS-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$'
+                fingerprint:
+                  type: string
+                  pattern: '^sha256:[0-9a-f]{64}'
+                  description: SHA-256 hardware fingerprint — raw IDs never leave the machine
+                machineName: { type: string }
+                os: { type: string }
+                appVersion: { type: string }
+      responses:
+        '200':
+          description: Activation successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      activationId: { type: string }
+                      certificate: { type: string, description: 'Compact JWT, alg=EdDSA' }
+                      expiresAt: { type: string, format: date-time }
+                      entitlements: { type: object }
+                      nextHeartbeatBy: { type: string, format: date-time }
+                      signingPublicKey: { type: string, description: 'Hex Ed25519 public key' }
+        '422': { description: Validation error }
+        '409': { description: Max activations reached }
+        '403': { description: License revoked/suspended/banned }
+        '429': { description: Rate limited }
+
+  /v1/licenses/heartbeat:
+    post:
+      tags: [Licenses]
+      summary: Refresh the license certificate
+      description: |
+        Periodic re-validation. Server checks for revocation/suspension/entitlement
+        changes, returns a refreshed certificate with new nonce. Remote commands
+        (LOCK/WIPE) are attached to the response if any are pending.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [certificate, fingerprint]
+              properties:
+                certificate: { type: string }
+                fingerprint: { type: string, pattern: '^sha256:[0-9a-f]{64}' }
+      responses:
+        '200': { description: Heartbeat successful }
+        '403': { description: License revoked/suspended/banned }
+
+  /v1/licenses/deactivate:
+    post:
+      tags: [Licenses]
+      summary: Deactivate a machine (free a seat)
+      responses:
+        '200': { description: Deactivation successful (or already deactivated — idempotent) }
+
+  /v1/validate:
+    post:
+      tags: [Licenses]
+      summary: Lightweight validation check
+      description: |
+        The hottest path — called on every app launch. Returns minimal data
+        for sub-50ms response times. Does NOT issue a new certificate (that's
+        heartbeat's job).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [licenseKey, fingerprint]
+              properties:
+                licenseKey: { type: string }
+                fingerprint: { type: string }
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      valid: { type: boolean }
+                      status: { type: string }
+                      expiresAt: { type: string, format: date-time, nullable: true }
+
+  /v1/entitlements/evaluate:
+    get:
+      tags: [Entitlements]
+      summary: Evaluate feature flags for a customer
+      description: |
+        Resolves ALL feature flags through the hierarchy:
+        LICENSE → CUSTOMER → PLAN → ORG(default).
+        First match wins; the source + reason are recorded.
+      parameters:
+        - name: customerId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: licenseId
+          in: query
+          schema: { type: string }
+        - name: flag
+          in: query
+          schema: { type: string }
+          description: If provided, evaluate only this flag
+      responses:
+        '200':
+          description: Evaluation results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      evaluations:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            flagKey: { type: string }
+                            value: { oneOf: [{ type: boolean }, { type: number }, { type: string }] }
+                            source: { type: string, enum: [ORG, PLAN, CUSTOMER, LICENSE] }
+                            reason: { type: string }
+                            usage:
+                              type: object
+                              properties:
+                                current: { type: number }
+                                limit: { type: number, nullable: true }
+                                percentage: { type: number, nullable: true }
+                                state: { type: string, enum: [normal, approaching, warning, exceeded] }
+
+  /v1/usage/report:
+    post:
+      tags: [Entitlements]
+      summary: Report metered usage (batched)
+      description: |
+        The SDK calls this to report usage events. Batched — the SDK queues
+        events locally and flushes every 30s or 100 events. Idempotent via
+        client-generated event IDs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    properties:
+                      id: { type: string, description: 'Client-generated UUID for dedup' }
+                      customerId: { type: string }
+                      licenseId: { type: string }
+                      feature: { type: string }
+                      quantity: { type: integer, minimum: 1 }
+                      timestamp: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Report accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      accepted: { type: integer }
+                      rejected: { type: integer }
+
+  /v1/usage/current:
+    get:
+      tags: [Entitlements]
+      summary: Get current-period usage
+      parameters:
+        - name: customerId
+          in: query
+          schema: { type: string }
+        - name: feature
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Usage rollups }
+
+  /v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token
+      description: |
+        Issues a new access + refresh token pair. Implements reuse detection:
+        if a refresh token is used twice, the entire token family is revoked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      accessToken: { type: string }
+                      refreshToken: { type: string }
+                      expiresIn: { type: integer }
+        '401': { description: Token expired or reuse detected }
+
+  /v1/admin/machines/{machineId}/commands:
+    post:
+      tags: [Admin]
+      summary: Issue a remote command (LOCK / UNLOCK / WIPE_LICENSE / FORCE_HEARTBEAT)
+      description: |
+        WIPE_LICENSE requires dual control by default — per §10, never
+        triggered by an automated heuristic with no human in the loop.
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, reason]
+              properties:
+                type: { type: string, enum: [LOCK, UNLOCK, WIPE_LICENSE, FORCE_HEARTBEAT] }
+                reason: { type: string }
+                requiresDualControl: { type: boolean }
+      responses:
+        '200': { description: Command queued }
+
+  /v1/webhooks/stripe:
+    post:
+      tags: [Webhooks]
+      summary: Stripe webhook receiver
+      description: |
+        Handles customer.subscription.created/updated/deleted,
+        invoice.payment_failed/succeeded, charge.refunded.
+        Each event is mapped to a license-state transition.
+        Idempotent via Stripe event ID.
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Event received }
+
+  /v1/webhooks/nowpayments:
+    post:
+      tags: [Webhooks]
+      summary: NOWPayments IPN receiver
+      description: |
+        Handles crypto payment confirmations. Verifies the IPN signature,
+        then atomically inserts a CONFIRMED WalletTransaction and updates
+        the wallet balance in one transaction.
+      parameters:
+        - name: x-nowpayments-sig
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: IPN received }
+
+  /v1/sse/revocations:
+    get:
+      tags: [Realtime]
+      summary: Server-Sent Events for instant revocation push
+      description: |
+        The SDK opens this connection on app launch and listens for
+        revocation + lock/wipe commands. Replaces polling for customers
+        who need instant kill-switch behavior.
+      responses:
+        '200':
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status: { type: string }
+                      signingPublicKey: { type: string }
+                      signingAlg: { type: string }

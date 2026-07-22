@@ -41,6 +41,7 @@ import { AnomalyDetectionPanel } from './anomaly-detection';
 import { IpAllowListPanel } from './ip-allow-list';
 import { WhiteLabelPanel } from './white-label';
 import { FeatureFlagsManager } from './feature-flags-manager';
+import { TotpEnrollmentDialog } from './totp-enrollment-dialog';
 
 type TabKey = 'organization' | 'policies' | 'featureFlags' | 'apiKeys' | 'webhooks' | 'webhookDelivery' | 'emailTemplates' | 'security' | 'anomalies' | 'ipAllowList' | 'whiteLabel' | 'i18n';
 
@@ -359,6 +360,7 @@ function WebhooksTab() {
 
 function SecurityTab() {
   const { t } = useLocale();
+  const [totpOpen, setTotpOpen] = useState(false);
   return (
     <div className="space-y-4">
       <SecurityRow
@@ -376,6 +378,7 @@ function SecurityTab() {
         status="Enrolled"
         statusVariant="success"
         action={t('common.edit')}
+        onAction={() => setTotpOpen(true)}
       />
       <SecurityRow
         icon={ShieldCheck}
@@ -384,7 +387,9 @@ function SecurityTab() {
         status="8 / 10 remaining"
         statusVariant="warning"
         action={t('settings.security.recovery')}
+        onAction={() => setTotpOpen(true)}
       />
+      <TotpEnrollmentDialog open={totpOpen} onOpenChange={setTotpOpen} />
     </div>
   );
 }
@@ -396,6 +401,7 @@ function SecurityRow({
   status,
   statusVariant,
   action,
+  onAction,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   title: string;
@@ -403,6 +409,7 @@ function SecurityRow({
   status: string;
   statusVariant: 'success' | 'warning';
   action: string;
+  onAction?: () => void;
 }) {
   return (
     <div className="surface-card p-5 flex items-start gap-4">
@@ -421,7 +428,7 @@ function SecurityRow({
         </div>
         <p className="text-sm text-[var(--muted-foreground)] mt-1">{desc}</p>
       </div>
-      <Button variant="outline" className="rounded-full" onClick={() => toast.info(`${action} (demo)`)}>
+      <Button variant="outline" className="rounded-full" onClick={() => onAction ? onAction() : toast.info(`${action} (demo)`)}>
         {action}
       </Button>
     </div>

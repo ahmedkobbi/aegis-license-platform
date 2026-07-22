@@ -24,12 +24,14 @@ import type { ViewKey } from '@/stores/app-store';
 const NAV_KEY_FOR_VIEW: Record<ViewKey, TranslationKey> = {
   overview: 'nav.dashboard',
   licenses: 'nav.licenses',
+  lifecycle: 'nav.licenses',
   customers: 'nav.customers',
   machines: 'nav.machines',
   audit: 'nav.audit',
   wallet: 'nav.wallet',
-  usage: 'nav.dashboard', // falls back — usage/entitlements are custom labels
+  usage: 'nav.dashboard',
   entitlements: 'nav.dashboard',
+  sessions: 'nav.settings',
   support: 'nav.support',
   settings: 'nav.settings',
 };
