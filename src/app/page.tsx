@@ -23,6 +23,7 @@ import { EntitlementOverrideEditor } from '@/components/aegis/entitlement-editor
 import { LicenseLifecycleView } from '@/components/aegis/license-lifecycle';
 import { SessionManager } from '@/components/aegis/session-manager';
 import { DunningFlowView } from '@/components/aegis/dunning-flow';
+import { RevenueIntelligenceView } from '@/components/aegis/revenue-intelligence-view';
 
 export default function Home() {
   const { isAuthenticated, view, mode, portalCustomerId, exitPortal } = useAppStore();
@@ -68,6 +69,7 @@ export default function Home() {
               transition={{ duration: 0.18 }}
             >
               {view === 'overview' && <OverviewView />}
+              {view === 'revenue' && <RevenueIntelligenceView />}
               {view === 'licenses' && <LicensesView />}
               {view === 'lifecycle' && <LicenseLifecycleView />}
               {view === 'customers' && <CustomersView />}
