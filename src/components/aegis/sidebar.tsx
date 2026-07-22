@@ -14,6 +14,7 @@ import {
   Layers,
   GitBranch,
   MonitorCog,
+  CreditCard,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -51,6 +52,7 @@ export function Sidebar() {
     { key: 'sessions', label: 'Sessions', icon: MonitorCog, group: 'security' },
     { key: 'audit', label: t('nav.audit'), icon: ScrollText, group: 'security' },
     { key: 'wallet', label: t('nav.wallet'), icon: Wallet, group: 'commerce' },
+    { key: 'dunning', label: 'Dunning', icon: CreditCard, group: 'commerce' },
     { key: 'support', label: t('nav.support'), icon: LifeBuoy, group: 'commerce', badge: 3 },
     { key: 'settings', label: t('nav.settings'), icon: Settings, group: 'system' },
   ];

@@ -22,11 +22,16 @@ import {
   Shield,
   Bell,
   AlertTriangle,
+  LifeBuoy,
+  Send,
+  Plus,
   type LucideIcon,
 } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useTheme } from 'next-themes';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   customers,
   licenses,
@@ -34,6 +39,7 @@ import {
   walletTransactions,
   products,
   policies,
+  supportTickets,
   type License,
   type Machine,
   type WalletTransaction,
@@ -41,7 +47,6 @@ import {
 import { LicenseStatusBadge, MachineLockBadge, TransactionStatusBadge } from './status-badges';
 import { AegisMark } from './aegis-mark';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -72,7 +77,7 @@ import { cn } from '@/lib/utils';
  * demonstrate the UX without a separate build target.
  */
 
-type PortalTab = 'licenses' | 'machines' | 'wallet' | 'invoices' | 'settings';
+type PortalTab = 'licenses' | 'machines' | 'wallet' | 'invoices' | 'support' | 'settings';
 
 export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string }) {
   const { t, locale, dir } = useLocale();
@@ -194,6 +199,9 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
             <TabsTrigger value="invoices" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
               <FileText className="size-4" /> Invoices
             </TabsTrigger>
+            <TabsTrigger value="support" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
+              <LifeBuoy className="size-4" /> Support
+            </TabsTrigger>
             <TabsTrigger value="settings" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
               <Shield className="size-4" /> {t('nav.settings')}
             </TabsTrigger>
@@ -283,6 +291,11 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
           </TabsContent>
 
           {/* Settings tab */}
+          {/* Support tab — submit a ticket + view existing tickets */}
+          <TabsContent value="support" className="mt-4 space-y-4">
+            <PortalSupportTab customerId={customerId} customerName={customer.name ?? customer.email} />
+          </TabsContent>
+
           <TabsContent value="settings" className="mt-4 space-y-4">
             <div className="surface-card p-5">
               <h3 className="font-semibold mb-3">Subscription management</h3>
@@ -439,6 +452,146 @@ function EmptyState({ icon: Icon, message }: { icon: LucideIcon; message: string
     <div className="surface-card py-12 text-center text-[var(--muted-foreground)]">
       <Icon className="size-10 mx-auto mb-2 opacity-40" />
       <p className="text-sm">{message}</p>
+    </div>
+  );
+}
+
+/**
+ * Portal support tab — per master spec §8.11:
+ *   "a 'Submit a ticket' / 'Report an issue' entry point in the customer portal."
+ *
+ * Shows the customer's existing tickets + a "new ticket" composer.
+ */
+function PortalSupportTab({ customerId, customerName }: { customerId: string; customerName: string }) {
+  const [showForm, setShowForm] = useState(false);
+  const [subject, setSubject] = useState('');
+  const [priority, setPriority] = useState<'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'>('NORMAL');
+  const [body, setBody] = useState('');
+  void customerName;
+
+  // Get this customer's existing tickets
+  const customerTickets = supportTickets.filter((t) => t.customerId === customerId);
+
+  function submitTicket() {
+    if (!subject.trim() || !body.trim()) {
+      toast.error('Subject and description are required');
+      return;
+    }
+    toast.success('Ticket submitted', {
+      description: 'Our support team will respond within 24 hours.',
+    });
+    setSubject('');
+    setBody('');
+    setPriority('NORMAL');
+    setShowForm(false);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold">Support tickets</h3>
+          <p className="text-xs text-[var(--muted-foreground)]">
+            {customerTickets.length} ticket{customerTickets.length !== 1 ? 's' : ''} · response time &lt; 24h
+          </p>
+        </div>
+        <Button className="rounded-full gap-2" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <ChevronRight className="size-4 rotate-90" /> : <Plus className="size-4" />}
+          {showForm ? 'Cancel' : 'New ticket'}
+        </Button>
+      </div>
+
+      {/* New ticket form */}
+      <AnimatePresence>
+        {showForm && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="surface-card p-5 space-y-3 overflow-hidden"
+          >
+            <div className="space-y-2">
+              <label className="text-xs font-medium">Subject</label>
+              <Input
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="Brief summary of the issue"
+                className="h-10 rounded-2xl"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium">Priority</label>
+              <div className="flex gap-2">
+                {(['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setPriority(p)}
+                    className={cn(
+                      'rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+                      priority === p
+                        ? p === 'URGENT' ? 'bg-[var(--destructive)] text-white'
+                          : p === 'HIGH' ? 'bg-[var(--warning)] text-white'
+                          : p === 'NORMAL' ? 'bg-[var(--primary)] text-white'
+                          : 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                        : 'bg-[var(--muted)]/50 text-[var(--muted-foreground)] hover:bg-[var(--accent)]/60'
+                    )}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium">Description</label>
+              <Textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder="Describe the issue in detail. Include steps to reproduce, expected behavior, and actual behavior."
+                className="rounded-2xl min-h-[120px]"
+              />
+            </div>
+            <Button className="rounded-full gap-2 w-full h-11" onClick={submitTicket}>
+              <Send className="size-4" /> Submit ticket
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Existing tickets */}
+      {customerTickets.length === 0 ? (
+        <EmptyState icon={LifeBuoy} message="No support tickets yet" />
+      ) : (
+        <div className="space-y-2">
+          {customerTickets.map((ticket) => (
+            <div key={ticket.id} className="surface-card p-4">
+              <div className="flex items-start justify-between gap-3 mb-1">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium truncate">{ticket.subject}</div>
+                  <div className="text-xs text-[var(--muted-foreground)]">
+                    #{ticket.id.slice(-6).toUpperCase()} · {ticket.messages.length} message{ticket.messages.length !== 1 ? 's' : ''}
+                  </div>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    'rounded-full text-[10px] shrink-0',
+                    ticket.status === 'OPEN' && 'text-[var(--info)] border-[color-mix(in_oklch,var(--info)_30%,transparent)]',
+                    ticket.status === 'RESOLVED' && 'text-[var(--success)] border-[color-mix(in_oklch,var(--success)_30%,transparent)]',
+                    ticket.status === 'ESCALATED' && 'text-[var(--destructive)] border-[color-mix(in_oklch,var(--destructive)_30%,transparent)]'
+                  )}
+                >
+                  {ticket.status}
+                </Badge>
+              </div>
+              {ticket.messages[0] && (
+                <p className="text-xs text-[var(--muted-foreground)] mt-2 line-clamp-2">
+                  {ticket.messages[0].body}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

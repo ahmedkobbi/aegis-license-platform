@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -31,7 +32,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatDate, formatDateTime, truncateMiddle, maskKey } from '@/lib/format';
 import { toast } from 'sonner';
-import { useState } from 'react';
 import {
   Sheet,
   SheetContent,
@@ -40,6 +40,7 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import { LicenseActionDialog } from './license-action-dialog';
 
 export function LicenseDetailDrawer({
   licenseId,
@@ -52,6 +53,7 @@ export function LicenseDetailDrawer({
   const { reducedMotion } = useMotionPrefs();
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState<null | 'ok' | 'fail'>(null);
+  const [actionMode, setActionMode] = useState<'renew' | 'transfer' | 'upgrade' | null>(null);
 
   const license = licenseId ? licenseById(licenseId) : null;
 
@@ -71,6 +73,7 @@ export function LicenseDetailDrawer({
   }
 
   return (
+    <>
     <Sheet open={!!licenseId} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         side="right"
@@ -262,13 +265,13 @@ export function LicenseDetailDrawer({
 
               {/* Footer actions */}
               <div className="border-t border-[var(--border)] px-6 py-4 flex flex-wrap items-center gap-2 bg-[var(--surface)]">
-                <Button variant="outline" size="sm" className="rounded-full gap-2">
+                <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={() => setActionMode('renew')}>
                   <Clock className="size-3.5" /> {t('licenses.detail.actions.extend')}
                 </Button>
-                <Button variant="outline" size="sm" className="rounded-full gap-2">
+                <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={() => setActionMode('transfer')}>
                   <Send className="size-3.5 flip-rtl" /> {t('licenses.detail.actions.transfer')}
                 </Button>
-                <Button variant="outline" size="sm" className="rounded-full gap-2">
+                <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={() => setActionMode('upgrade')}>
                   <RefreshCw className="size-3.5" /> {t('licenses.detail.actions.refund')}
                 </Button>
                 <div className="flex-1" />
@@ -283,7 +286,18 @@ export function LicenseDetailDrawer({
           )}
         </AnimatePresence>
       </SheetContent>
-    </Sheet>
+      </Sheet>
+
+      {/* License action dialog — renew / transfer / upgrade-downgrade */}
+      {license && actionMode && (
+        <LicenseActionDialog
+          open={!!actionMode}
+          onOpenChange={(o) => !o && setActionMode(null)}
+          license={license}
+          mode={actionMode}
+        />
+      )}
+    </>
   );
 }
 

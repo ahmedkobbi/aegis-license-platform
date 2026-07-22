@@ -7,6 +7,7 @@ export type ViewKey =
   | 'overview'
   | 'licenses'
   | 'lifecycle'
+  | 'dunning'
   | 'customers'
   | 'machines'
   | 'audit'

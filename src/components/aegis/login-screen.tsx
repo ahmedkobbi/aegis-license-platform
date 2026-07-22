@@ -17,6 +17,7 @@ import {
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { AegisMark } from './aegis-mark';
+import { AuthRecoveryDialog } from './auth-recovery-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -41,6 +42,7 @@ export function LoginScreen() {
   const [totpCode, setTotpCode] = useState('');
   const [backupCode, setBackupCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState<'verify-email' | 'reset-password' | null>(null);
 
   // Spring physics — downgraded to instant when reduced motion is preferred.
   const spring = reducedMotion ? { duration: 0 } : { type: 'spring' as const, stiffness: 380, damping: 30 };
@@ -253,7 +255,10 @@ export function LoginScreen() {
                       <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
                       <span className="text-[var(--muted-foreground)]">{t('login.remember')}</span>
                     </label>
-                    <button className="text-sm text-[var(--primary)] hover:underline">
+                    <button
+                      className="text-sm text-[var(--primary)] hover:underline"
+                      onClick={() => setRecoveryMode('reset-password')}
+                    >
                       {t('login.forgot')}
                     </button>
                   </div>
@@ -390,6 +395,18 @@ export function LoginScreen() {
           </p>
         </motion.div>
       </div>
+
+      {/* Email verification + password reset overlay */}
+      <AnimatePresence>
+        {recoveryMode && (
+          <AuthRecoveryDialog
+            open={!!recoveryMode}
+            onOpenChange={(o) => !o && setRecoveryMode(null)}
+            initialMode={recoveryMode}
+            email={email}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

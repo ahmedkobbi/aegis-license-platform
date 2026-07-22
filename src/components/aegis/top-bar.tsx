@@ -25,6 +25,7 @@ const NAV_KEY_FOR_VIEW: Record<ViewKey, TranslationKey> = {
   overview: 'nav.dashboard',
   licenses: 'nav.licenses',
   lifecycle: 'nav.licenses',
+  dunning: 'nav.wallet',
   customers: 'nav.customers',
   machines: 'nav.machines',
   audit: 'nav.audit',
