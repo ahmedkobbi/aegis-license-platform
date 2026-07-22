@@ -21,6 +21,15 @@ interface AppState {
   signIn: (method: 'passkey' | 'totp' | 'password') => void;
   signOut: () => void;
 
+  // App mode — 'admin' (default) or 'portal' (customer self-service view).
+  // The portal is a separate Next.js app (apps/portal) in the target
+  // architecture; in this single-app demo we toggle a mode flag to render
+  // the CustomerPortal component full-screen.
+  mode: 'admin' | 'portal';
+  portalCustomerId: string | null;
+  enterPortal: (customerId: string) => void;
+  exitPortal: () => void;
+
   // Active view (single-page dashboard — state-driven navigation)
   view: ViewKey;
   setView: (v: ViewKey) => void;
@@ -60,7 +69,12 @@ export const useAppStore = create<AppState>()(
       authMethod: null,
       authUserId: 'usr_owner_001',
       signIn: (method) => set({ isAuthenticated: true, authMethod: method }),
-      signOut: () => set({ isAuthenticated: false, authMethod: null, view: 'overview' }),
+      signOut: () => set({ isAuthenticated: false, authMethod: null, view: 'overview', mode: 'admin' }),
+
+      mode: 'admin',
+      portalCustomerId: null,
+      enterPortal: (customerId) => set({ mode: 'portal', portalCustomerId: customerId }),
+      exitPortal: () => set({ mode: 'admin', portalCustomerId: null }),
 
       view: 'overview',
       setView: (v) => set({ view: v, selectedLicenseId: null, selectedCustomerId: null, selectedMachineId: null }),

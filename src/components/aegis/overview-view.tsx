@@ -7,16 +7,15 @@ import {
   DollarSign,
   MonitorSmartphone,
   Wallet,
-  ArrowUpRight,
   ShieldAlert,
   Activity,
-  RotateCcw,
 } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { SkeletonStatGrid, SkeletonPanel } from './skeleton';
 import { StatCard } from './stat-card';
 import { MrrChart, ActivationsChart, TamperChart, GeoBar } from './charts';
+import { WidgetGrid } from './widget-grid';
 import {
   computeActiveLicenseCount,
   computeMachineCount,
@@ -33,16 +32,11 @@ import {
   type TamperSignal,
 } from '@/lib/mock-data';
 import { formatCurrency, formatDateTime, formatRelative, truncateMiddle } from '@/lib/format';
-import { Button } from '@/components/ui/button';
-import { useAppStore } from '@/stores/app-store';
 import { cn } from '@/lib/utils';
-import { useToast } from '@/hooks/use-toast';
 
 export function OverviewView() {
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
-  const { widgetLayout, resetWidgetLayout } = useAppStore();
-  const { toast } = useToast();
 
   // Simulated loading — shows skeletons for ~600ms on first mount + on refresh.
   // In production this would be tied to TanStack Query's `isLoading` flag.
@@ -124,154 +118,80 @@ export function OverviewView() {
         />
       </div>
 
-      {/* Widget grid — One UI 8.5 Quick Panel inspired */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-display font-bold text-lg">{t('overview.widgetGrid.hint')}</h2>
-        </div>
-        <Button variant="ghost" size="sm" className="rounded-full gap-2" onClick={resetWidgetLayout}>
-          <RotateCcw className="size-4" />
-          {t('overview.widgetGrid.reset')}
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* MRR chart */}
-        {widgetLayout.mrr?.visible && (
-          <Panel
-            title={t('overview.chart.mrr')}
-            subtitle={t('overview.chart.mrr.subtitle')}
-            icon={DollarSign}
-            onExpand={() => toast({ title: 'Expand (demo)' })}
-          >
-            <MrrChart data={mrrSeries} />
-          </Panel>
-        )}
-
-        {/* Activations */}
-        {widgetLayout.activations?.visible && (
-          <Panel
-            title={t('overview.chart.activations')}
-            subtitle={t('overview.chart.activations.subtitle')}
-            icon={Activity}
-          >
-            <ActivationsChart data={activationSeries} />
-          </Panel>
-        )}
-
-        {/* Geographic distribution */}
-        {widgetLayout.geo?.visible && (
-          <Panel
-            title={t('overview.chart.geo')}
-            subtitle={t('overview.chart.geo.subtitle')}
-            icon={MonitorSmartphone}
-          >
-            <GeoBar data={geoData} />
-          </Panel>
-        )}
-
-        {/* Tamper signals */}
-        {widgetLayout.tamper?.visible && (
-          <Panel
-            title={t('overview.chart.tamper')}
-            subtitle={t('overview.chart.tamper.subtitle')}
-            icon={ShieldAlert}
-            accent="destructive"
-          >
-            <TamperChart data={tamperSeries} />
-          </Panel>
-        )}
-      </div>
-
-      {/* Activity + alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {widgetLayout.activity?.visible && (
-          <Panel
-            title={t('overview.activity.title')}
-            subtitle={t('overview.activity.subtitle')}
-            icon={Activity}
-          >
-            <ul className="divide-y divide-[var(--border)]">
-              {recentAudit.map((log, i) => (
-                <AuditRow key={log.id} log={log} index={i} />
-              ))}
-            </ul>
-          </Panel>
-        )}
-
-        {widgetLayout.alerts?.visible && (
-          <Panel
-            title={t('overview.alerts.title')}
-            subtitle={t('overview.alerts.subtitle')}
-            icon={ShieldAlert}
-            accent="destructive"
-          >
-            {highRiskSignals.length === 0 ? (
-              <div className="text-sm text-[var(--muted-foreground)] py-6 text-center">
-                {t('overview.alerts.empty')}
-              </div>
-            ) : (
-              <ul className="space-y-2">
-                {highRiskSignals.map((signal, i) => (
-                  <TamperRow key={signal.id} signal={signal} index={i} />
+      {/* Widget grid — One UI 8.5 Quick Panel: actually draggable + resizable */}
+      <WidgetGrid
+        resetLabel={t('overview.widgetGrid.reset')}
+        widgets={[
+          {
+            id: 'mrr',
+            title: t('overview.chart.mrr'),
+            subtitle: t('overview.chart.mrr.subtitle'),
+            icon: DollarSign,
+            defaultSize: 'normal',
+            render: () => <MrrChart data={mrrSeries} />,
+          },
+          {
+            id: 'activations',
+            title: t('overview.chart.activations'),
+            subtitle: t('overview.chart.activations.subtitle'),
+            icon: Activity,
+            defaultSize: 'normal',
+            render: () => <ActivationsChart data={activationSeries} />,
+          },
+          {
+            id: 'geo',
+            title: t('overview.chart.geo'),
+            subtitle: t('overview.chart.geo.subtitle'),
+            icon: MonitorSmartphone,
+            defaultSize: 'normal',
+            render: () => <GeoBar data={geoData} />,
+          },
+          {
+            id: 'tamper',
+            title: t('overview.chart.tamper'),
+            subtitle: t('overview.chart.tamper.subtitle'),
+            icon: ShieldAlert,
+            accent: 'destructive',
+            defaultSize: 'normal',
+            render: () => <TamperChart data={tamperSeries} />,
+          },
+          {
+            id: 'activity',
+            title: t('overview.activity.title'),
+            subtitle: t('overview.activity.subtitle'),
+            icon: Activity,
+            defaultSize: 'normal',
+            render: () => (
+              <ul className="divide-y divide-[var(--border)]">
+                {recentAudit.map((log, i) => (
+                  <AuditRow key={log.id} log={log} index={i} />
                 ))}
               </ul>
-            )}
-          </Panel>
-        )}
-      </div>
+            ),
+          },
+          {
+            id: 'alerts',
+            title: t('overview.alerts.title'),
+            subtitle: t('overview.alerts.subtitle'),
+            icon: ShieldAlert,
+            accent: 'destructive',
+            defaultSize: 'normal',
+            render: () =>
+              highRiskSignals.length === 0 ? (
+                <div className="text-sm text-[var(--muted-foreground)] py-6 text-center">
+                  {t('overview.alerts.empty')}
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {highRiskSignals.map((signal, i) => (
+                    <TamperRow key={signal.id} signal={signal} index={i} />
+                  ))}
+                </ul>
+              ),
+          },
+        ]}
+      />
     </div>
-  );
-}
-
-function Panel({
-  title,
-  subtitle,
-  icon: Icon,
-  accent,
-  children,
-  onExpand,
-}: {
-  title: string;
-  subtitle?: string;
-  icon: React.ComponentType<{ className?: string }>;
-  accent?: 'destructive';
-  children: React.ReactNode;
-  onExpand?: () => void;
-}) {
-  const { reducedMotion } = useMotionPrefs();
-  return (
-    <motion.section
-      initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-      className="surface-card p-5"
-    >
-      <header className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div
-            className={cn(
-              'size-9 rounded-2xl grid place-items-center',
-              accent === 'destructive'
-                ? 'bg-[color-mix(in_oklch,var(--destructive)_14%,transparent)] text-[var(--destructive)]'
-                : 'bg-[var(--accent)] text-[var(--accent-foreground)]'
-            )}
-          >
-            <Icon className="size-4.5" />
-          </div>
-          <div>
-            <h3 className="font-semibold leading-tight">{title}</h3>
-            {subtitle && <p className="text-xs text-[var(--muted-foreground)]">{subtitle}</p>}
-          </div>
-        </div>
-        {onExpand && (
-          <Button variant="ghost" size="icon" className="size-8 rounded-full" onClick={onExpand}>
-            <ArrowUpRight className="size-4" />
-          </Button>
-        )}
-      </header>
-      {children}
-    </motion.section>
   );
 }
 

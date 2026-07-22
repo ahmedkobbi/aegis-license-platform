@@ -7,6 +7,7 @@ import {
   Search,
   Filter,
   Download,
+  Upload,
   Eye,
   MoreHorizontal,
   Ban,
@@ -48,6 +49,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { LicenseDetailDrawer } from './license-detail-drawer';
 import { IssueLicenseDialog } from './issue-license-dialog';
+import { BulkImportDialog } from './bulk-import-dialog';
 import { BulkActionBar, useLicenseBulkActions } from './bulk-action-bar';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toastSuccess, toastWithUndo } from './toast';
@@ -76,6 +78,7 @@ export function LicensesView() {
   const [policyFilter, setPolicyFilter] = useState<string>('ALL');
   const [page, setPage] = useState(0);
   const [issueOpen, setIssueOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -172,6 +175,10 @@ export function LicensesView() {
         <Button variant="ghost" className="rounded-full gap-2" onClick={handleExport}>
           <Download className="size-4" />
           <span className="hidden sm:inline">{t('licenses.bulk.export')}</span>
+        </Button>
+        <Button variant="outline" className="rounded-full gap-2" onClick={() => setBulkImportOpen(true)}>
+          <Upload className="size-4" />
+          <span className="hidden sm:inline">Import CSV</span>
         </Button>
         <Button className="rounded-full gap-2" onClick={() => setIssueOpen(true)}>
           <Plus className="size-4" />
@@ -345,6 +352,7 @@ export function LicensesView() {
         onClose={() => { setDrawerId(null); selectLicense(null); }}
       />
       <IssueLicenseDialog open={issueOpen} onOpenChange={setIssueOpen} />
+      <BulkImportDialog open={bulkImportOpen} onOpenChange={setBulkImportOpen} />
 
       {/* Floating bulk action bar — appears when licenses are selected */}
       <BulkActionBar

@@ -11,7 +11,7 @@
  * physical machine → wildly different hash.
  */
 
-import { sha256 } from '@noble/hashes/sha256';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from './bytes.js';
 
 export interface FingerprintInput {

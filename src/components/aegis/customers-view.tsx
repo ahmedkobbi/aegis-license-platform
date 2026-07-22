@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 export function CustomersView() {
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
+  const { enterPortal } = useAppStore();
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -143,9 +144,12 @@ export function CustomersView() {
                     variant="outline"
                     size="sm"
                     className="rounded-full gap-2"
-                    onClick={() => toast.info('Impersonation started (demo)', {
-                      description: t('customers.detail.impersonate.warning'),
-                    })}
+                    onClick={() => {
+                      enterPortal(selected.id);
+                      toast.info('Impersonation started — time-boxed 15 min', {
+                        description: t('customers.detail.impersonate.warning'),
+                      });
+                    }}
                   >
                     <UserCog className="size-3.5" />
                     <span className="hidden sm:inline">{t('customers.detail.impersonate')}</span>

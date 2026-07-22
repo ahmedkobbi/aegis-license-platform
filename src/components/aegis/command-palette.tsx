@@ -49,7 +49,7 @@ interface CommandItem {
 export function CommandPalette() {
   const { t } = useLocale();
   const { setTheme } = useTheme();
-  const { setView } = useAppStore();
+  const { setView, enterPortal } = useAppStore();
   const { reducedMotion } = useMotionPrefs();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -94,6 +94,7 @@ export function CommandPalette() {
       { id: 'act-issue-license', label: t('licenses.issue'), icon: Plus, group: 'Actions', run: () => { setView('licenses'); close(); setTimeout(() => toastInfoFn('Open the licenses view to issue'), 200); }, keywords: ['new', 'create', 'license'] },
       { id: 'act-deposit', label: t('wallet.addFunds'), icon: Wallet, group: 'Actions', run: () => { setView('wallet'); close(); } },
       { id: 'act-new-ticket', label: t('support.new'), icon: LifeBuoy, group: 'Actions', run: () => { setView('support'); close(); } },
+      { id: 'act-portal', label: 'Open customer portal (demo)', icon: Users, group: 'Actions', run: () => { enterPortal('cus_001'); close(); toastSuccessFn('Viewing portal as Amelia Tan'); }, keywords: ['portal', 'customer', 'self-service', 'impersonate'] },
 
       // Settings
       { id: 'set-theme-light', label: t('theme.light'), icon: Sun, group: 'Settings', run: () => { setTheme('light'); close(); }, keywords: ['theme', 'appearance'] },
@@ -114,7 +115,7 @@ export function CommandPalette() {
         keywords: [l, LOCALE_LABELS[l], 'language', l === 'ar' ? 'rtl' : ''],
       })),
     ];
-  }, [t, setView, setTheme]);
+  }, [t, setView, setTheme, enterPortal]);
 
   // Filter by query — supports fuzzy label + keyword match.
   const filtered = useMemo(() => {

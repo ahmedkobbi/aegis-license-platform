@@ -21,13 +21,9 @@
  * for unit testing and the example app.
  */
 
-import { ed25519 } from '@noble/curves/ed25519';
-import { sha512 } from '@noble/hashes/sha512';
+import { ed25519 } from '@noble/curves/ed25519.js';
 import { utf8ToBytes, bytesToUtf8, base64urlToBytes, bytesToBase64url } from './bytes.js';
 import type { AegisErrorCode } from './errors.js';
-
-// @noble/curves needs sha512 prehashed for Ed25519 — one-time setup.
-ed25519.utils.prehash = sha512;
 
 export interface LicenseCertificatePayload {
   /** Issuer — the Aegis API origin. */
@@ -146,7 +142,7 @@ export function signCertificate(
 
 /** Generate a fresh Ed25519 keypair — used by the signing service in tests. */
 export function generateKeyPair(): { publicKey: Uint8Array; privateKey: Uint8Array } {
-  const privateKey = ed25519.utils.randomPrivateKey();
+  const privateKey = ed25519.utils.randomSecretKey();
   const publicKey = ed25519.getPublicKey(privateKey);
   return { publicKey, privateKey };
 }

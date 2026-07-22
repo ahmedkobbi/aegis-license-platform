@@ -16,14 +16,31 @@ import { WalletView } from '@/components/aegis/wallet-view';
 import { SupportView } from '@/components/aegis/support-view';
 import { SettingsView } from '@/components/aegis/settings-view';
 import { CommandPalette } from '@/components/aegis/command-palette';
+import { CustomerPortal } from '@/components/aegis/customer-portal';
 
 export default function Home() {
-  const { isAuthenticated, view } = useAppStore();
+  const { isAuthenticated, view, mode, portalCustomerId, exitPortal } = useAppStore();
   const { dir } = useLocale();
   const { reducedMotion } = useMotionPrefs();
 
   if (!isAuthenticated) {
     return <LoginScreen />;
+  }
+
+  // Portal mode — full-screen customer self-service surface.
+  if (mode === 'portal' && portalCustomerId) {
+    return (
+      <div dir={dir}>
+        <CustomerPortal customerId={portalCustomerId} />
+        {/* Floating exit button — return to admin dashboard */}
+        <button
+          onClick={exitPortal}
+          className="fixed bottom-6 end-6 z-50 surface-pop px-4 py-2 rounded-full text-sm font-medium shadow-[var(--shadow-pop)] hover:scale-105 transition-transform"
+        >
+          ← Exit portal
+        </button>
+      </div>
+    );
   }
 
   return (

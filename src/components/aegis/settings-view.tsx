@@ -8,6 +8,8 @@ import {
   KeyRound,
   Webhook,
   ShieldCheck,
+  ShieldAlert,
+  Mail,
   Globe,
   Plus,
   RotateCw,
@@ -31,8 +33,11 @@ import { LOCALES, LOCALE_LABELS, LOCALE_FLAGS } from '@/lib/i18n';
 import { formatDate } from '@/lib/format';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { EmailTemplatesPanel } from './email-templates';
+import { WebhookDeliveryLog } from './webhook-delivery-log';
+import { AnomalyDetectionPanel } from './anomaly-detection';
 
-type TabKey = 'organization' | 'policies' | 'apiKeys' | 'webhooks' | 'security' | 'i18n';
+type TabKey = 'organization' | 'policies' | 'apiKeys' | 'webhooks' | 'webhookDelivery' | 'emailTemplates' | 'security' | 'anomalies' | 'i18n';
 
 export function SettingsView() {
   const { t } = useLocale();
@@ -53,8 +58,17 @@ export function SettingsView() {
         <TabsTrigger value="webhooks" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
           <Webhook className="size-4" /> <span className="hidden sm:inline">{t('settings.tab.webhooks')}</span>
         </TabsTrigger>
+        <TabsTrigger value="webhookDelivery" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
+          <Webhook className="size-4" /> <span className="hidden lg:inline">Delivery log</span>
+        </TabsTrigger>
+        <TabsTrigger value="emailTemplates" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
+          <Mail className="size-4" /> <span className="hidden lg:inline">Email templates</span>
+        </TabsTrigger>
         <TabsTrigger value="security" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
           <ShieldCheck className="size-4" /> <span className="hidden sm:inline">{t('settings.tab.security')}</span>
+        </TabsTrigger>
+        <TabsTrigger value="anomalies" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
+          <ShieldAlert className="size-4" /> <span className="hidden lg:inline">Anomaly detection</span>
         </TabsTrigger>
         <TabsTrigger value="i18n" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
           <Globe className="size-4" /> <span className="hidden sm:inline">{t('settings.tab.i18n')}</span>
@@ -73,7 +87,10 @@ export function SettingsView() {
           {tab === 'policies' && <PoliciesTab />}
           {tab === 'apiKeys' && <ApiKeysTab />}
           {tab === 'webhooks' && <WebhooksTab />}
+          {tab === 'webhookDelivery' && <WebhookDeliveryLog />}
+          {tab === 'emailTemplates' && <EmailTemplatesPanel />}
           {tab === 'security' && <SecurityTab />}
+          {tab === 'anomalies' && <AnomalyDetectionPanel />}
           {tab === 'i18n' && <I18nTab />}
         </motion.div>
       </AnimatePresence>
