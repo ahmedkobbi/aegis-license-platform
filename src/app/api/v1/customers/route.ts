@@ -12,8 +12,12 @@ export async function GET(request: Request) {
   const requestId = generateRequestId();
   const url = new URL(request.url);
   const q = url.searchParams.get('q');
+  const page = parseInt(url.searchParams.get('page') ?? '1', 10);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '20', 10), 100);
+  const offset = (page - 1) * limit;
   const filtered = q ? customers.filter((c) => `${c.email} ${c.name ?? ''} ${c.country}`.toLowerCase().includes(q.toLowerCase())) : customers;
-  return apiSuccess({ customers: filtered }, { requestId, meta: { total: filtered.length } });
+  const paginated = filtered.slice(offset, offset + limit);
+  return apiSuccess({ customers: paginated }, { requestId, meta: { total: filtered.length, page, pageSize: limit } });
 }
 
 export async function POST(request: Request) {

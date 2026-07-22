@@ -80,6 +80,8 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${manrope.variable} ${notoArabic.variable} ${notoSC.variable} ${jetbrainsMono.variable} antialiased`}
       >
+        {/* Skip-to-content link — WCAG 2.1 AA §2.4.1 Bypass Blocks */}
+        <a href="#main-content" className="skip-link">Skip to content</a>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <LocaleProvider>
             <MotionProvider>

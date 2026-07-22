@@ -10,8 +10,14 @@ import { z } from 'zod';
  */
 const CreateSchema = z.object({ name: z.string().min(1), slug: z.string().min(1) });
 
-export async function GET() {
-  return apiSuccess({ products }, { requestId: generateRequestId(), meta: { total: products.length } });
+export async function GET(request: Request) {
+  const requestId = generateRequestId();
+  const url = new URL(request.url);
+  const page = parseInt(url.searchParams.get('page') ?? '1', 10);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '50', 10), 100);
+  const offset = (page - 1) * limit;
+  const paginated = products.slice(offset, offset + limit);
+  return apiSuccess({ products: paginated }, { requestId, meta: { total: products.length, page, pageSize: limit } });
 }
 
 export async function POST(request: Request) {

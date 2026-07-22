@@ -10,8 +10,14 @@ const CreateSchema = z.object({
   entitlements: z.record(z.unknown()).default({}),
 });
 
-export async function GET() {
-  return apiSuccess({ policies }, { requestId: generateRequestId(), meta: { total: policies.length } });
+export async function GET(request: Request) {
+  const requestId = generateRequestId();
+  const url = new URL(request.url);
+  const page = parseInt(url.searchParams.get('page') ?? '1', 10);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '50', 10), 100);
+  const offset = (page - 1) * limit;
+  const paginated = policies.slice(offset, offset + limit);
+  return apiSuccess({ policies: paginated }, { requestId, meta: { total: policies.length, page, pageSize: limit } });
 }
 
 export async function POST(request: Request) {

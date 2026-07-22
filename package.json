@@ -1,17 +1,25 @@
 {
-  "name": "aegis-admin-dashboard",
+  "name": "aegis-monorepo",
   "version": "1.0.0",
   "private": true,
-  "description": "Aegis — Licensing, Entitlement & Authentication Platform (admin dashboard demo)",
+  "description": "Aegis — Enterprise Licensing, Entitlement & Authentication Platform",
   "scripts": {
     "dev": "next dev -p 3000 2>&1 | tee dev.log",
     "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
+    "test": "vitest run",
     "db:push": "prisma db push --accept-data-loss",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:reset": "prisma migrate reset"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:reset": "prisma migrate reset",
+    "dev:admin": "next dev -p 3000",
+    "dev:portal": "next dev -p 3001",
+    "dev:api": "cd apps/api && npm run start:dev",
+    "build:all": "turbo build",
+    "test:all": "turbo test",
+    "lint:all": "turbo lint"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -98,3 +106,4 @@
     "vitest": "^4.1.10"
   }
 }
+
