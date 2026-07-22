@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   Mail,
   Globe,
+  Palette,
   Plus,
   RotateCw,
   Ban,
@@ -36,8 +37,10 @@ import { cn } from '@/lib/utils';
 import { EmailTemplatesPanel } from './email-templates';
 import { WebhookDeliveryLog } from './webhook-delivery-log';
 import { AnomalyDetectionPanel } from './anomaly-detection';
+import { IpAllowListPanel } from './ip-allow-list';
+import { WhiteLabelPanel } from './white-label';
 
-type TabKey = 'organization' | 'policies' | 'apiKeys' | 'webhooks' | 'webhookDelivery' | 'emailTemplates' | 'security' | 'anomalies' | 'i18n';
+type TabKey = 'organization' | 'policies' | 'apiKeys' | 'webhooks' | 'webhookDelivery' | 'emailTemplates' | 'security' | 'anomalies' | 'ipAllowList' | 'whiteLabel' | 'i18n';
 
 export function SettingsView() {
   const { t } = useLocale();
@@ -70,6 +73,12 @@ export function SettingsView() {
         <TabsTrigger value="anomalies" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
           <ShieldAlert className="size-4" /> <span className="hidden lg:inline">Anomaly detection</span>
         </TabsTrigger>
+        <TabsTrigger value="ipAllowList" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
+          <ShieldCheck className="size-4" /> <span className="hidden lg:inline">IP allow-list</span>
+        </TabsTrigger>
+        <TabsTrigger value="whiteLabel" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
+          <Palette className="size-4" /> <span className="hidden lg:inline">White-label</span>
+        </TabsTrigger>
         <TabsTrigger value="i18n" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
           <Globe className="size-4" /> <span className="hidden sm:inline">{t('settings.tab.i18n')}</span>
         </TabsTrigger>
@@ -91,6 +100,8 @@ export function SettingsView() {
           {tab === 'emailTemplates' && <EmailTemplatesPanel />}
           {tab === 'security' && <SecurityTab />}
           {tab === 'anomalies' && <AnomalyDetectionPanel />}
+          {tab === 'ipAllowList' && <IpAllowListPanel />}
+          {tab === 'whiteLabel' && <WhiteLabelPanel />}
           {tab === 'i18n' && <I18nTab />}
         </motion.div>
       </AnimatePresence>

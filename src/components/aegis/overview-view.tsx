@@ -16,6 +16,7 @@ import { SkeletonStatGrid, SkeletonPanel } from './skeleton';
 import { StatCard } from './stat-card';
 import { MrrChart, ActivationsChart, TamperChart, GeoBar } from './charts';
 import { WidgetGrid } from './widget-grid';
+import { WorldMap } from './world-map';
 import {
   computeActiveLicenseCount,
   computeMachineCount,
@@ -143,8 +144,8 @@ export function OverviewView() {
             title: t('overview.chart.geo'),
             subtitle: t('overview.chart.geo.subtitle'),
             icon: MonitorSmartphone,
-            defaultSize: 'normal',
-            render: () => <GeoBar data={geoData} />,
+            defaultSize: 'wide',
+            render: () => <WorldMap data={geoData} />,
           },
           {
             id: 'tamper',

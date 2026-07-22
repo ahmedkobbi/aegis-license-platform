@@ -2,13 +2,14 @@
 
 import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Search, Download, Lock, ShieldCheck } from 'lucide-react';
+import { Search, Download, Lock, ShieldCheck, Calendar } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { auditLogs, type AuditLog } from '@/lib/mock-data';
 import { formatDateTime, truncateMiddle } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
   Select,
@@ -17,7 +18,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+
+type DateRangePreset = 'all' | 'today' | '7d' | '30d' | '90d';
 
 export function AuditView() {
   const { t, locale } = useLocale();
@@ -25,21 +34,46 @@ export function AuditView() {
   const [query, setQuery] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
   const [actorFilter, setActorFilter] = useState('ALL');
+  const [datePreset, setDatePreset] = useState<DateRangePreset>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [datePopoverOpen, setDatePopoverOpen] = useState(false);
 
   const actors = useMemo(() => Array.from(new Set(auditLogs.map((l) => l.actor))), []);
   const actions = useMemo(() => Array.from(new Set(auditLogs.map((l) => l.action))), []);
+
+  // Compute the date range from the preset or custom dates.
+  const dateRange = useMemo(() => {
+    if (datePreset === 'all' && !customFrom && !customTo) return null;
+    const now = Date.now();
+    const day = 86_400_000;
+    let from: number | null = null;
+    let to: number | null = null;
+    if (datePreset === 'today') from = now - day;
+    if (datePreset === '7d') from = now - 7 * day;
+    if (datePreset === '30d') from = now - 30 * day;
+    if (datePreset === '90d') from = now - 90 * day;
+    if (customFrom) from = new Date(customFrom).getTime();
+    if (customTo) to = new Date(customTo).getTime() + day; // inclusive end of day
+    return { from, to };
+  }, [datePreset, customFrom, customTo]);
 
   const filtered = useMemo(() => {
     return auditLogs.filter((l) => {
       if (actionFilter !== 'ALL' && l.action !== actionFilter) return false;
       if (actorFilter !== 'ALL' && l.actor !== actorFilter) return false;
+      if (dateRange) {
+        const logTime = new Date(l.createdAt).getTime();
+        if (dateRange.from !== null && logTime < dateRange.from) return false;
+        if (dateRange.to !== null && logTime > dateRange.to) return false;
+      }
       if (query) {
         const haystack = `${l.actor} ${l.action} ${l.targetType} ${l.targetLabel} ${l.ip ?? ''}`.toLowerCase();
         if (!haystack.includes(query.toLowerCase())) return false;
       }
       return true;
     });
-  }, [query, actionFilter, actorFilter]);
+  }, [query, actionFilter, actorFilter, dateRange]);
 
   return (
     <div className="space-y-4">
@@ -90,6 +124,97 @@ export function AuditView() {
             {actions.map((a) => <SelectItem key={a} value={a}>{a}</SelectItem>)}
           </SelectContent>
         </Select>
+
+        {/* Date-range filter */}
+        <Popover open={datePopoverOpen} onOpenChange={setDatePopoverOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" className="h-10 rounded-full gap-2">
+              <Calendar className="size-4" />
+              <span className="hidden sm:inline">
+                {datePreset === 'all' && !customFrom && !customTo
+                  ? t('audit.filter.dateRange')
+                  : datePreset !== 'all'
+                    ? { today: 'Today', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days' }[datePreset]
+                    : 'Custom range'}
+              </span>
+              {(datePreset !== 'all' || customFrom || customTo) && (
+                <span className="size-1.5 rounded-full bg-[var(--primary)]" />
+              )}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-[280px] p-4 rounded-2xl" align="end">
+            <div className="space-y-3">
+              <div className="text-xs uppercase tracking-wider text-[var(--muted-foreground)] font-semibold">
+                {t('audit.filter.dateRange')}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {([
+                  { value: 'all', label: 'All time' },
+                  { value: 'today', label: 'Today' },
+                  { value: '7d', label: '7 days' },
+                  { value: '30d', label: '30 days' },
+                  { value: '90d', label: '90 days' },
+                ] as { value: DateRangePreset; label: string }[]).map((p) => (
+                  <button
+                    key={p.value}
+                    onClick={() => {
+                      setDatePreset(p.value);
+                      setCustomFrom('');
+                      setCustomTo('');
+                    }}
+                    className={cn(
+                      'rounded-xl px-3 py-2 text-xs font-medium transition-colors',
+                      datePreset === p.value && !customFrom && !customTo
+                        ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                        : 'hover:bg-[var(--accent)]/60'
+                    )}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="border-t border-[var(--border)] pt-3 space-y-2">
+                <div className="text-xs uppercase tracking-wider text-[var(--muted-foreground)] font-semibold">
+                  Custom range
+                </div>
+                <div className="space-y-2">
+                  <div>
+                    <Label className="text-[10px]">From</Label>
+                    <Input
+                      type="date"
+                      value={customFrom}
+                      onChange={(e) => { setCustomFrom(e.target.value); setDatePreset('all'); }}
+                      className="h-9 rounded-xl text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[10px]">To</Label>
+                    <Input
+                      type="date"
+                      value={customTo}
+                      onChange={(e) => { setCustomTo(e.target.value); setDatePreset('all'); }}
+                      className="h-9 rounded-xl text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+              {(datePreset !== 'all' || customFrom || customTo) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full rounded-full"
+                  onClick={() => {
+                    setDatePreset('all');
+                    setCustomFrom('');
+                    setCustomTo('');
+                  }}
+                >
+                  Clear date filter
+                </Button>
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
 
       {/* Timeline */}

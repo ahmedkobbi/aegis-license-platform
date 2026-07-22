@@ -17,6 +17,7 @@ import { SupportView } from '@/components/aegis/support-view';
 import { SettingsView } from '@/components/aegis/settings-view';
 import { CommandPalette } from '@/components/aegis/command-palette';
 import { CustomerPortal } from '@/components/aegis/customer-portal';
+import { ImpersonationBanner } from '@/components/aegis/impersonation-banner';
 
 export default function Home() {
   const { isAuthenticated, view, mode, portalCustomerId, exitPortal } = useAppStore();
@@ -31,7 +32,10 @@ export default function Home() {
   if (mode === 'portal' && portalCustomerId) {
     return (
       <div dir={dir}>
-        <CustomerPortal customerId={portalCustomerId} />
+        <ImpersonationBanner />
+        <div className="pt-12">
+          <CustomerPortal customerId={portalCustomerId} />
+        </div>
         {/* Floating exit button — return to admin dashboard */}
         <button
           onClick={exitPortal}
@@ -39,6 +43,7 @@ export default function Home() {
         >
           ← Exit portal
         </button>
+        <CommandPalette />
       </div>
     );
   }
