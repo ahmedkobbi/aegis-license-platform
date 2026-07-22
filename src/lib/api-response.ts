@@ -56,12 +56,34 @@ const ERROR_CODE_HTTP_STATUS: Record<string, number> = {
   SERVICE_UNAVAILABLE: 503,
 };
 
+/**
+ * Security headers applied to every API response.
+ * Per §10: "helmet middleware, strict CSP, explicit CORS allow-list."
+ * These are the API-level equivalents of helmet's defaults.
+ */
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'X-XSS-Protection': '1; mode=block',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+};
+
+function applySecurityHeaders(response: NextResponse): NextResponse {
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    response.headers.set(key, value);
+  }
+  return response;
+}
+
 export function apiSuccess<T>(
   data: T,
   meta?: ApiSuccess<T>['meta'],
   status = 200
 ): NextResponse<ApiSuccess<T>> {
-  return NextResponse.json({ data, meta }, { status });
+  return applySecurityHeaders(NextResponse.json({ data, meta }, { status }));
 }
 
 export function apiError(
@@ -74,7 +96,7 @@ export function apiError(
   }
 ): NextResponse<ApiError> {
   const status = opts?.status ?? ERROR_CODE_HTTP_STATUS[code] ?? 500;
-  return NextResponse.json(
+  return applySecurityHeaders(NextResponse.json(
     {
       error: {
         code,
@@ -84,7 +106,7 @@ export function apiError(
       },
     },
     { status }
-  );
+  ));
 }
 
 export function apiValidationError(

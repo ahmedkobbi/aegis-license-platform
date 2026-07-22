@@ -55,7 +55,9 @@ export async function POST(request: Request) {
 
   // Business logic
   const license = licenses.find((l) => l.key === licenseKey);
-  if (!license) return apiError('NOT_FOUND', `No license found for key ${licenseKey}`, { requestId });
+  // SECURITY: Don't echo the license key back in the error message —
+  // prevents information disclosure / key enumeration.
+  if (!license) return apiError('NOT_FOUND', 'License not found', { requestId });
 
   if (license.status === 'BANNED') return apiError('LICENSE_BANNED', 'This license has been banned for tamper violations', { requestId });
   if (license.status === 'REVOKED') return apiError('LICENSE_REVOKED', 'This license has been revoked', { requestId });
@@ -88,7 +90,8 @@ export async function POST(request: Request) {
     expiresAt: new Date(expiresAt * 1000).toISOString(),
     entitlements: license.entitlements,
     nextHeartbeatBy: new Date((now + (policy?.heartbeatHours ?? 24) * 3600) * 1000).toISOString(),
-    license: { id: license.id, key: license.key, status: license.status, product: product?.name, customer: customer?.email },
+    // SECURITY: Don't leak customer email — only return product name.
+    license: { id: license.id, key: license.key, status: license.status, product: product?.name },
     signingPublicKey: getSigningPublicKeyHex(),
   };
 

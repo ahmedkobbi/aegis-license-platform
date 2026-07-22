@@ -27,15 +27,31 @@ interface IdempotencyEntry {
 
 const idempotencyStore = new Map<string, IdempotencyEntry>();
 
-// Cleanup expired entries every 60s to prevent memory leaks.
+// Cleanup expired entries every 60s to prevent memory exhaustion.
+// SECURITY: Bounded stores — if size exceeds MAX_ENTRIES, evict oldest.
+const MAX_RATE_LIMIT_ENTRIES = 10_000;
+const MAX_IDEMPOTENCY_ENTRIES = 5_000;
+
 if (typeof setInterval !== 'undefined') {
   setInterval(() => {
     const now = Date.now();
+    // Clean expired idempotency entries.
     for (const [key, entry] of idempotencyStore) {
       if (entry.expiresAt <= now) idempotencyStore.delete(key);
     }
+    // Clean expired rate-limit entries.
     for (const [key, entry] of rateLimitStore) {
       if (entry.resetAt <= now) rateLimitStore.delete(key);
+    }
+    // Bounded size — evict oldest if over limit (prevents memory exhaustion
+    // from attacker flooding with unique IPs).
+    if (rateLimitStore.size > MAX_RATE_LIMIT_ENTRIES) {
+      const keysToDelete = Array.from(rateLimitStore.keys()).slice(0, rateLimitStore.size - MAX_RATE_LIMIT_ENTRIES);
+      for (const k of keysToDelete) rateLimitStore.delete(k);
+    }
+    if (idempotencyStore.size > MAX_IDEMPOTENCY_ENTRIES) {
+      const keysToDelete = Array.from(idempotencyStore.keys()).slice(0, idempotencyStore.size - MAX_IDEMPOTENCY_ENTRIES);
+      for (const k of keysToDelete) idempotencyStore.delete(k);
     }
   }, 60_000).unref?.();
 }

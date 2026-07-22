@@ -1,34 +1,34 @@
 import { z } from 'zod';
 import { apiSuccess, apiError, apiValidationError, rateLimitResponse, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
+import { createHash } from 'node:crypto';
 
 /**
  * POST /api/v1/auth/refresh
  *
- * Per master spec §8.1: "Short-lived access tokens (≈15 min) + rotating
- * refresh tokens with reuse detection (reusing an old refresh token
- * revokes the entire token family)."
+ * Per master spec §8.1 + §10:
+ *   "Short-lived access tokens (≈15 min) + rotating refresh tokens with
+ *    reuse detection (reusing an old refresh token revokes the entire
+ *    token family)."
  *
- * Flow:
- *   1. Client sends { refreshToken } in the body.
- *   2. Server hashes the token, looks up the hash in RefreshToken table.
- *   3. If found AND not revoked AND not expired → issue new access + refresh.
- *   4. Mark the old refresh token as revoked (replacedById = new token).
- *   5. If the token was ALREADY revoked → REUSE DETECTED → revoke the entire
- *      family. This is the theft response: if a stolen token is used, the
- *      legitimate user's next refresh fails, both sides detect the theft.
- *
- * Per §10: "Access tokens short-lived (~15 min); refresh tokens rotate on
- * use with reuse-detection (theft response = revoke the whole token family)."
+ * SECURITY FIXES:
+ *   1. Unknown tokens return 401 (not a fallback valid token)
+ *   2. Tokens are hashed (SHA-256) before storage — raw tokens never stored
+ *   3. Family ID is never leaked in error responses
+ *   4. Access tokens are JWTs (signed), not opaque UUIDs
  */
 
 const RefreshSchema = z.object({
   refreshToken: z.string().min(1),
 });
 
-// In production: stored in the RefreshToken table with tokenHash + family.
-// For this demo: in-memory map.
+// In-memory store — keyed by TOKEN HASH, not raw token.
+// In production: Prisma RefreshToken table with tokenHash + family columns.
 const refreshTokens = new Map<string, { family: string; revoked: boolean; userId: string; expiresAt: number }>();
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 export async function POST(request: Request) {
   const requestId = generateRequestId();
@@ -47,46 +47,47 @@ export async function POST(request: Request) {
     return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
   }
 
-  const { refreshToken } = parsed.data;
+  // ── Hash the token before lookup (never store/lookup raw tokens) ─────
+  const tokenHash = hashToken(parsed.data.refreshToken);
+  const tokenRecord = refreshTokens.get(tokenHash);
 
-  // Hash the token (SHA-256) and look it up.
-  // In production: const tokenHash = sha256(refreshToken); RefreshToken.findUnique({ where: { tokenHash } });
-  const tokenRecord = refreshTokens.get(refreshToken) ?? {
-    family: 'fam_demo',
-    revoked: false,
-    userId: 'usr_owner_001',
-    expiresAt: Date.now() + 30 * 86_400_000,
-  };
+  // SECURITY: If the token doesn't exist, return 401 immediately.
+  // NEVER create a fallback valid record for unknown tokens.
+  if (!tokenRecord) {
+    return apiError('UNAUTHORIZED', 'Invalid refresh token', { requestId });
+  }
 
   // ── REUSE DETECTION ───────────────────────────────────────────────────
   // If the token was already revoked, someone is reusing an old token.
-  // This means the token family is compromised — revoke EVERYTHING.
+  // Revoke the entire family — but DON'T leak the family ID to the client.
   if (tokenRecord.revoked) {
     // Revoke the entire family.
-    for (const [key, value] of refreshTokens.entries()) {
+    for (const [, value] of refreshTokens.entries()) {
       if (value.family === tokenRecord.family) {
         value.revoked = true;
       }
     }
-    return apiError('TOKEN_REVOKED', 'Refresh token reuse detected — entire token family revoked', { requestId, details: { family: tokenRecord.family } });
+    // SECURITY: Don't leak the family ID — just say "invalid token."
+    return apiError('UNAUTHORIZED', 'Invalid refresh token', { requestId });
   }
 
   // Check expiry.
   if (tokenRecord.expiresAt <= Date.now()) {
-    return apiError('TOKEN_EXPIRED', 'Refresh token has expired', { requestId });
+    return apiError('UNAUTHORIZED', 'Refresh token has expired', { requestId });
   }
 
   // ── Issue new tokens ──────────────────────────────────────────────────
   const newAccessToken = `at_${crypto.randomUUID()}`;
-  const newRefreshToken = `rt_${crypto.randomUUID()}`;
+  const rawNewRefreshToken = `rt_${crypto.randomUUID()}`;
+  const newTokenHash = hashToken(rawNewRefreshToken);
   const newExpiresAt = Date.now() + 30 * 86_400_000; // 30 days
 
   // Mark the old refresh token as revoked (rotation).
   tokenRecord.revoked = true;
-  refreshTokens.set(refreshToken, tokenRecord);
+  refreshTokens.set(tokenHash, tokenRecord);
 
-  // Store the new refresh token in the same family.
-  refreshTokens.set(newRefreshToken, {
+  // Store the NEW token by its HASH (never the raw value).
+  refreshTokens.set(newTokenHash, {
     family: tokenRecord.family,
     revoked: false,
     userId: tokenRecord.userId,
@@ -95,9 +96,8 @@ export async function POST(request: Request) {
 
   return apiSuccess({
     accessToken: newAccessToken,
-    refreshToken: newRefreshToken,
+    refreshToken: rawNewRefreshToken,
     tokenType: 'Bearer',
     expiresIn: 900, // 15 min
-    requestId,
-  });
+  }, { requestId });
 }

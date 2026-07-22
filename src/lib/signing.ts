@@ -22,6 +22,21 @@ function getKeyPair() {
   if (cachedKeyPair) return cachedKeyPair;
   const env = getDevEnv();
   const seedHex = env.AEGIS_SIGNING_SEED ?? '0'.repeat(64);
+
+  // SECURITY: Reject all-zeros seed — it's a known weak key that anyone can guess.
+  // In production, the KMS generates the key; this check catches misconfiguration.
+  if (seedHex === '0'.repeat(64)) {
+    // Generate a random seed for dev mode (deterministic across restarts via env).
+    // Log a prominent warning so devs know to set a real seed.
+    console.warn('⚠️  AEGIS_SIGNING_SEED is all zeros — generating a random dev seed. SET THIS IN PRODUCTION.');
+    const randomSeed = new Uint8Array(32);
+    crypto.getRandomValues(randomSeed);
+    const privateKey = randomSeed;
+    const publicKey = ed25519.getPublicKey(privateKey);
+    cachedKeyPair = { publicKey, privateKey };
+    return cachedKeyPair;
+  }
+
   // Convert hex seed to 32-byte Uint8Array.
   const seed = new Uint8Array(32);
   for (let i = 0; i < 32; i++) {

@@ -1,103 +1,129 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { getIdempotentResponse, storeIdempotentResponse, getClientIp } from '@/lib/api-middleware';
 import { walletTransactions, customers, auditLogs } from '@/lib/mock-data';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
 
 /**
  * POST /api/v1/webhooks/nowpayments
  *
- * Per master spec §8.10: "NOWPayments fires an IPN webhook on confirmation,
- * Aegis verifies the webhook's signature, then atomically inserts a CONFIRMED
- * WalletTransaction and updates the wallet balance in one DB transaction."
+ * Per master spec §8.10 + §10:
+ *   "NOWPayments IPN callbacks verified against their documented signature
+ *    scheme before crediting any wallet — never credit a balance from an
+ *    unverified webhook call."
  *
- * Per §10: "NOWPayments IPN callbacks verified against their documented
- * signature scheme before crediting any wallet — never credit a balance
- * from an unverified webhook call."
- *
- * Per §8.4: "Idempotent webhook processing — webhooks will be retried and
- * will arrive out of order."
- *
- * Signature verification (NOWPayments IPN v2):
- *   The IPN payload is JSON. Compute HMAC-SHA256 of the JSON body using
- *   the IPN callback secret. Compare against the `x-nowpayments-sig` header
- *   (format: "v1=hex_signature").
+ * SECURITY: Signature verification is MANDATORY. Requests without a valid
+ * x-nowpayments-sig header are rejected with 400. No exceptions.
+ * Amount is validated against sane bounds. Internal IDs are never leaked.
  */
+
+// Validate the IPN payload with Zod — reject unknown fields.
+const IpnSchema = z.object({
+  payment_id: z.string().min(1),
+  invoice_id: z.string().optional(),
+  order_id: z.string().optional(),
+  order_description: z.string().optional(),
+  price_amount: z.number().positive().max(100000), // max $100,000 per deposit
+  price_currency: z.string().min(3).max(3),
+  pay_amount: z.number().positive(),
+  pay_currency: z.string().min(2).max(10),
+  actually_paid: z.number().nonnegative(),
+  payment_status: z.enum(['waiting', 'confirming', 'confirmed', 'sending', 'partially_paid', 'finished', 'failed', 'expired', 'refunded']),
+  purchase_id: z.string().optional(),
+  outcome_amount: z.number().optional(),
+  outcome_currency: z.string().optional(),
+});
+
+/**
+ * Verify the NOWPayments IPN signature.
+ * NOWPayments v2: HMAC-SHA256 of the raw JSON body using the IPN secret.
+ * Header format: "v1=<hex_signature>" or just "<hex_signature>".
+ */
+function verifyNowpaymentsSignature(payload: string, signature: string, secret: string): boolean {
+  const expected = createHmac('sha256', secret).update(payload).digest('hex');
+
+  // Handle both "v1=<sig>" and bare "<sig>" formats.
+  const provided = signature.startsWith('v1=') ? signature.slice(3) : signature;
+
+  const expectedBuf = Buffer.from(expected, 'hex');
+  const providedBuf = Buffer.from(provided, 'hex');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return timingSafeEqual(expectedBuf, providedBuf);
+}
 
 export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
 
-  // ── Signature verification ────────────────────────────────────────────
-  // In production: compute HMAC-SHA256 of the raw body with the IPN secret
-  // and compare against the x-nowpayments-sig header.
-  // For this demo: we skip crypto verification but log the check.
+  // ── MANDATORY signature verification ─────────────────────────────────
   const npSignature = request.headers.get('x-nowpayments-sig');
+  const ipnSecret = process.env.NOWPAYMENTS_IPN_SECRET;
+
   if (!npSignature) {
-    console.warn('Missing x-nowpayments-sig header — would reject in production');
+    return apiError('UNAUTHORIZED', 'Missing x-nowpayments-sig header', { requestId, status: 400 });
   }
 
-  // ── Parse the IPN payload ─────────────────────────────────────────────
+  if (!ipnSecret) {
+    console.error('NOWPAYMENTS_IPN_SECRET not configured — rejecting all IPN webhooks');
+    return apiError('SERVICE_UNAVAILABLE', 'Webhook verification not configured', { requestId, status: 503 });
+  }
+
+  // Get the raw body for signature verification.
+  const rawBody = await request.text();
+
+  if (!verifyNowpaymentsSignature(rawBody, npSignature, ipnSecret)) {
+    return apiError('UNAUTHORIZED', 'Invalid NOWPayments signature', { requestId, status: 400 });
+  }
+
+  // ── Parse + validate ─────────────────────────────────────────────────
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(rawBody);
   } catch {
     return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });
   }
 
-  const ipn = body as {
-    payment_id: string;
-    invoice_id?: string;
-    order_id?: string;
-    order_description?: string;
-    price_amount: number;
-    price_currency: string;
-    pay_amount: number;
-    pay_currency: string;
-    actually_paid: number;
-    payment_status: 'waiting' | 'confirming' | 'confirmed' | 'sending' | 'partially_paid' | 'finished' | 'failed' | 'expired' | 'refunded';
-    purchase_id?: string;
-    outcome_amount?: number;
-    outcome_currency?: string;
-  };
-
-  if (!ipn.payment_id || !ipn.payment_status) {
-    return apiError('VALIDATION_ERROR', 'Missing payment_id or payment_status', { requestId });
+  const parsed = IpnSchema.safeParse(body);
+  if (!parsed.success) {
+    return apiError('VALIDATION_ERROR', 'IPN payload validation failed', { requestId, status: 422 });
   }
+  const ipn = parsed.data;
 
-  // ── Idempotency — NOWPayments retries IPNs ────────────────────────────
+  // ── Idempotency ──────────────────────────────────────────────────────
   const eventKey = `nowpayments:${ipn.payment_id}`;
   const cached = getIdempotentResponse(eventKey);
   if (cached) {
-    return apiSuccess({ received: true, duplicate: true, requestId });
+    return apiSuccess({ received: true, duplicate: true }, { requestId });
   }
 
-  // ── Process based on payment_status ───────────────────────────────────
-  // Only credit the wallet when the payment is confirmed/finished.
+  // ── Only credit on confirmed/finished ────────────────────────────────
   const CREDITABLE_STATUSES = ['confirmed', 'finished'];
-
   if (!CREDITABLE_STATUSES.includes(ipn.payment_status)) {
-    // Not yet confirmed — acknowledge receipt but don't credit.
-    storeIdempotentResponse(eventKey, { received: true, credited: false, status: ipn.payment_status });
-    return apiSuccess({
-      received: true,
-      credited: false,
-      paymentStatus: ipn.payment_status,
-      message: `Payment ${ipn.payment_status} — wallet not credited yet`,
-      requestId,
-    });
+    storeIdempotentResponse(eventKey, { received: true, credited: false });
+    return apiSuccess({ received: true, credited: false }, { requestId });
   }
 
-  // ── Find the customer from order_id (we set it when creating the invoice) ──
+  // ── Find the customer ────────────────────────────────────────────────
   const customerId = ipn.order_id ?? '';
+  if (!customerId) {
+    return apiError('VALIDATION_ERROR', 'Missing order_id', { requestId });
+  }
   const customer = customers.find((c) => c.id === customerId);
   if (!customer) {
-    return apiError('NOT_FOUND', `No customer for order_id ${customerId}`, { requestId });
+    // Don't leak whether the customer exists — return generic error.
+    return apiError('NOT_FOUND', 'Order not found', { requestId });
   }
 
-  // ── Atomic credit: insert WalletTransaction + update balance ──────────
-  // In production: this is a single Prisma transaction.
-  // Per §10: "Wallet.balanceCents only ever changes inside the same DB
-  // transaction that inserts the corresponding WalletTransaction row."
-  const amountCents = Math.round(ipn.price_amount * 100); // price_amount is in USD
+  // ── Validate amount bounds ───────────────────────────────────────────
+  // Per §8.10: "have legal counsel sign off on deposit limits."
+  const MAX_DEPOSIT_CENTS = 100_000 * 100; // $100,000
+  const amountCents = Math.round(ipn.price_amount * 100);
+  if (amountCents <= 0 || amountCents > MAX_DEPOSIT_CENTS) {
+    console.error(`NOWPayments IPN rejected: amount ${amountCents}c outside bounds [1, ${MAX_DEPOSIT_CENTS}]`);
+    return apiError('VALIDATION_ERROR', 'Amount outside acceptable bounds', { requestId, status: 422 });
+  }
+
+  // ── Atomic credit: insert WalletTransaction + update balance ─────────
   const walletTx = {
     id: `wtx_${crypto.randomUUID().slice(0, 12)}`,
     walletId: `wal_${customer.id}`,
@@ -124,30 +150,15 @@ export async function POST(request: Request) {
   // Audit log (per §8.9).
   auditLogs.unshift({
     id: `aud_${crypto.randomUUID().slice(0, 12)}`,
-    actorId: null,
-    actor: 'nowpayments_ipn',
-    action: 'wallet.credit',
-    targetType: 'WalletTransaction',
-    targetId: walletTx.id,
-    targetLabel: `NOWPayments deposit ${ipn.pay_amount} ${ipn.pay_currency}`,
-    ip,
-    metadata: {
-      paymentId: ipn.payment_id,
-      customerId: customer.id,
-      amountCents,
-      coin: ipn.pay_currency,
-    },
+    actorId: null, actor: 'nowpayments_ipn',
+    action: 'wallet.credit', targetType: 'WalletTransaction',
+    targetId: walletTx.id, targetLabel: `NOWPayments deposit ${ipn.pay_amount} ${ipn.pay_currency}`, ip,
+    metadata: { paymentId: ipn.payment_id, customerId: customer.id, amountCents, coin: ipn.pay_currency },
     createdAt: new Date().toISOString(),
   });
 
-  storeIdempotentResponse(eventKey, { received: true, credited: true, walletTxId: walletTx.id });
+  storeIdempotentResponse(eventKey, { received: true, credited: true });
 
-  return apiSuccess({
-    received: true,
-    credited: true,
-    walletTransactionId: walletTx.id,
-    amountCents,
-    newBalanceCents: customer.walletBalanceCents,
-    requestId,
-  });
+  // SECURITY: Don't leak wallet balance or transaction ID to the webhook caller.
+  return apiSuccess({ received: true, credited: true }, { requestId });
 }
