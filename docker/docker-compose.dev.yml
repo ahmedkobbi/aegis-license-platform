@@ -1,0 +1,57 @@
+# Aegis — local development stack (Docker Compose)
+# Per Section 13 of the master prompt:
+#   - PostgreSQL 18 (production target)
+#   - Valkey (Linux Foundation's BSD-3 Redis fork — or use Redis 8+)
+#   - Mailhog (email testing)
+#
+# Usage:
+#   docker compose -f docker/docker-compose.dev.yml up -d
+#
+# The Next.js admin dashboard (apps/admin in the target architecture) runs
+# directly via `bun dev` on :3000; this Compose file provides the backing
+# services it talks to in production.
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: aegis-postgres
+    environment:
+      POSTGRES_USER: aegis
+      POSTGRES_PASSWORD: aegis
+      POSTGRES_DB: aegis
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "5432:5432"
+    volumes:
+      - aegis_pg:/var/lib/postgresql/data
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aegis -d aegis"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: aegis-valkey
+    command: valkey-server --save 60 1 --loglevel warning
+    ports:
+      - "6379:6379"
+    volumes:
+      - aegis_valkey:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: aegis-mailhog
+    ports:
+      - "1025:1025"  # SMTP
+      - "8025:8025"  # web UI
+
+volumes:
+  aegis_pg:
+  aegis_valkey:

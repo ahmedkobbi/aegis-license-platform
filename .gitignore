@@ -1,2 +1,42 @@
-skills/
+# Dependencies
 node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+dist/
+
+# Production
+*.tsbuildinfo
+
+# Runtime
+dev.log
+server.log
+*.local
+
+# Misc
+.DS_Store
+*.pem
+.vscode/
+.idea/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Vercel
+.vercel
+
+# Bun
+bun.lockb
+
+# Agent browser / screenshots (local dev only)
+scripts/*.png
+tool-results/
+
+# Z-scripts (sandbox)
+.zscripts/

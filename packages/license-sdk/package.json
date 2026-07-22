@@ -1,0 +1,48 @@
+{
+  "name": "@aegis/license-sdk",
+  "version": "1.0.0",
+  "description": "Embeddable TypeScript SDK for the Aegis licensing platform — activation, signed offline certificate verification (Ed25519), heartbeats, the OAuth 2.0 Device Authorization Grant (RFC 8628), and the tightly-scoped remote Lock/Wipe command handler.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/ed25519": "^3.0.0",
+    "@noble/hashes": "^2.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0"
+  },
+  "keywords": [
+    "aegis",
+    "licensing",
+    "entitlements",
+    "webauthn",
+    "ed25519",
+    "passkeys",
+    "oauth",
+    "device-authorization-grant",
+    "rfc8628",
+    "kill-switch"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

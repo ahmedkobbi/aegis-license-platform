@@ -1,0 +1,502 @@
+// ============================================================================
+// Aegis — full PostgreSQL 18 + Prisma 7 schema
+// ----------------------------------------------------------------------------
+// This is the production schema for the Aegis API (NestJS). It mirrors the
+// data model in Section 7 of the master prompt and adds the models the spec
+// says to add during Phase 1–2 (Subscription, ApiKey, WebhookEndpoint,
+// RefreshToken, PasskeyCredential, BackupCode, EmailLog, SupportTicket).
+//
+// The admin dashboard in this repo ships with a SQLite demo schema in
+// prisma/schema.prisma (so `bun dev` works out of the box) and a comprehensive
+// in-memory mock data layer that mirrors this schema (see src/lib/mock-data.ts).
+// In production, swap the mock layer for Prisma Client generated from this file.
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgcrypto, citext]
+}
+
+// ---------------------------------------------------------------------------
+// Organization & identity
+// ---------------------------------------------------------------------------
+
+model Organization {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  plan      String     @default("starter")
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  users        User[]
+  products     Product[]
+  customers    Customer[]
+  apiKeys      ApiKey[]
+  webhooks     WebhookEndpoint[]
+  auditLogs    AuditLog[]
+}
+
+model User {
+  id             String   @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  organizationId String
+  email          String   @unique
+  passwordHash   String
+  role           Role     @default(SUPPORT)
+  mfaEnabled     Boolean  @default(false)
+  totpSecret     String?  // encrypted at rest (envelope encryption)
+  locale         String   @default("en")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  refreshTokens  RefreshToken[]
+  passkeys       PasskeyCredential[]
+  backupCodes    BackupCode[]
+  auditActions   AuditLog[]
+
+  @@index([organizationId])
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  BILLING
+  SUPPORT
+  READONLY
+}
+
+model PasskeyCredential {
+  id            String   @id @default(cuid())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+  credentialId  String   @unique // base64url WebAuthn credential ID
+  publicKey     Bytes    // COSE-encoded
+  counter       Int      @default(0)
+  deviceType    String   // "platform" | "roaming" | "hybrid"
+  transports    String[] // ["internal", "hybrid", "usb", "nfc", "ble"]
+  name          String?  // user-assigned label
+  createdAt     DateTime @default(now())
+  lastUsedAt    DateTime?
+
+  @@index([userId])
+}
+
+model BackupCode {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  codeHash  String   // argon2id — single-use, rotated on use
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model RefreshToken {
+  id             String   @id @default(cuid())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  tokenHash      String   @unique // sha256 of the raw refresh token
+  family         String   // reuse detection: revoke the whole family on reuse
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  replacedById   String?  // chained rotation
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([family])
+}
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+
+model Product {
+  id             String   @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  organizationId String
+  name           String
+  slug           String
+  createdAt      DateTime @default(now())
+
+  policies Policy[]
+  licenses License[]
+
+  @@unique([organizationId, slug])
+}
+
+model Policy {
+  id              String     @id @default(cuid())
+  product         Product    @relation(fields: [productId], references: [id])
+  productId       String
+  name            String
+  type            PolicyType
+  durationDays    Int?       // null = perpetual
+  maxActivations  Int        @default(1)
+  gracePeriodDays Int        @default(7)
+  heartbeatHours  Int        @default(24)
+  entitlements    Json       // { seats, features[], limits{} }
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  product   Product    @relation(fields: [productId], references: [id])
+  licenses  License[]
+
+  @@index([productId])
+}
+
+enum PolicyType {
+  PERPETUAL
+  SUBSCRIPTION
+  TRIAL
+  FLOATING
+}
+
+// ---------------------------------------------------------------------------
+// Licensing
+// ---------------------------------------------------------------------------
+
+model Customer {
+  id               String       @id @default(cuid())
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  organizationId   String
+  email            String
+  name             String?
+  stripeCustomerId String?      @unique
+  locale           String       @default("en")
+  country          String?
+  createdAt        DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  licenses       License[]
+  wallet         Wallet?
+  transactions   WalletTransaction[]
+  subscriptions  Subscription[]
+  supportTickets SupportTicket[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+}
+
+model License {
+  id         String        @id @default(cuid())
+  key        String        @unique
+  product    Product       @relation(fields: [productId], references: [id])
+  productId  String
+  policy     Policy        @relation(fields: [policyId], references: [id])
+  policyId   String
+  customer   Customer      @relation(fields: [customerId], references: [id])
+  customerId String
+  status     LicenseStatus @default(ACTIVE)
+  issuedAt   DateTime      @default(now())
+  expiresAt  DateTime?
+  metadata   Json?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  customer Customer  @relation(fields: [customerId], references: [id])
+  policy   Policy    @relation(fields: [policyId], references: [id])
+  product  Product   @relation(fields: [productId], references: [id])
+  machines Machine[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([policyId])
+}
+
+enum LicenseStatus {
+  PENDING
+  ACTIVE
+  TRIAL
+  EXPIRED
+  SUSPENDED
+  REVOKED
+  BANNED
+}
+
+model Machine {
+  id            String           @id @default(cuid())
+  license       License          @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  licenseId     String
+  fingerprint   String           // sha256:...
+  name          String?
+  os            String?
+  appVersion    String?
+  country       String?
+  activatedAt   DateTime         @default(now())
+  lastSeenAt    DateTime         @default(now())
+  deactivatedAt DateTime?
+  lockState     MachineLockState @default(NORMAL)
+  createdAt     DateTime         @default(now())
+
+  license       License          @relation(fields: [licenseId], references: [id])
+  commands      DeviceCommand[]
+  tamperSignals TamperSignal[]
+
+  @@unique([licenseId, fingerprint])
+  @@index([lastSeenAt])
+  @@index([lockState])
+}
+
+enum MachineLockState {
+  NORMAL
+  WARNED
+  LOCKED
+  WIPED
+}
+
+model DeviceCommand {
+  id                  String        @id @default(cuid())
+  machine             Machine       @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  machineId           String
+  type                CommandType
+  reason              String
+  issuedByUser        User?         @relation(fields: [issuedByUserId], references: [id])
+  issuedByUserId      String?
+  requiresDualControl Boolean       @default(false)
+  approvedByUser      User?         @relation(fields: [approvedByUserId], references: [id])
+  approvedByUserId    String?
+  issuedAt            DateTime      @default(now())
+  acknowledgedAt      DateTime?
+  status              CommandStatus @default(PENDING)
+  metadata            Json?
+
+  machine        Machine @relation(fields: [machineId], references: [id])
+  issuedByUser   User?   @relation(fields: [issuedByUserId], references: [id])
+  approvedByUser User?   @relation(fields: [approvedByUserId], references: [id])
+
+  @@index([machineId, status])
+}
+
+enum CommandType {
+  LOCK
+  UNLOCK
+  WIPE_LICENSE
+  FORCE_HEARTBEAT
+}
+
+enum CommandStatus {
+  PENDING
+  DELIVERED
+  ACKNOWLEDGED
+  FAILED
+}
+
+model TamperSignal {
+  id         String   @id @default(cuid())
+  machine    Machine  @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  machineId  String
+  signalType String
+  riskScore  Int
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  machine Machine @relation(fields: [machineId], references: [id])
+
+  @@index([machineId, createdAt])
+  @@index([riskScore])
+}
+
+// ---------------------------------------------------------------------------
+// Billing
+// ---------------------------------------------------------------------------
+
+model Subscription {
+  id                String   @id @default(cuid())
+  customer          Customer @relation(fields: [customerId], references: [id])
+  customerId        String
+  stripeSubId       String?  @unique
+  status            String   // trialing | active | past_due | canceled | etc.
+  currentPeriodEnd  DateTime?
+  cancelAtPeriodEnd Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@index([customerId])
+}
+
+model Wallet {
+  id           String              @id @default(cuid())
+  customer     Customer            @relation(fields: [customerId], references: [id])
+  customerId   String              @unique
+  balanceCents Int                 @default(0) // materialized — derived from WalletTransaction ledger
+  currency     String              @default("USD")
+  updatedAt    DateTime            @updatedAt
+  createdAt    DateTime            @default(now())
+
+  customer      Customer            @relation(fields: [customerId], references: [id])
+  transactions  WalletTransaction[]
+
+  // INVARIANT: balanceCents only changes inside a DB transaction that also
+  // inserts the corresponding WalletTransaction row. Never written directly
+  // from application code. Enforced via a Postgres trigger in production.
+}
+
+model WalletTransaction {
+  id          String            @id @default(cuid())
+  wallet      Wallet            @relation(fields: [walletId], references: [id])
+  walletId    String
+  type        TransactionType
+  amountCents Int
+  currency    String            @default("USD")
+  provider    PaymentProvider
+  providerRef String?           @unique // Stripe charge ID or NOWPayments payment ID
+  status      TransactionStatus @default(PENDING)
+  metadata    Json?
+  createdAt   DateTime          @default(now())
+
+  wallet   Wallet   @relation(fields: [walletId], references: [id])
+  customer Customer @relation(fields: [customerId], references: [id])
+  customerId String
+
+  @@index([walletId])
+  @@index([provider, providerRef]) // hot path: NOWPayments IPN lookups
+  @@index([customerId])
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  ADJUSTMENT
+  REFUND
+}
+
+enum PaymentProvider {
+  STRIPE
+  NOWPAYMENTS
+}
+
+enum TransactionStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  EXPIRED
+}
+
+// ---------------------------------------------------------------------------
+// API keys, webhooks, audit, support
+// ---------------------------------------------------------------------------
+
+model ApiKey {
+  id           String   @id @default(cuid())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  organizationId String
+  name         String
+  keyHash      String   @unique // sha256 of the raw key
+  keyPrefix    String   // first 12 chars shown in UI: aegis_live_xxxx
+  scopes       String[] // ["licenses:write", "machines:write", ...]
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model WebhookEndpoint {
+  id            String   @id @default(cuid())
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  organizationId String
+  url           String
+  events        String[] // ["license.created", "machine.activated", ...]
+  signingSecret String   // whsec_... — used to sign outbound payloads
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  organizationId String
+  actor       User?   @relation(fields: [actorId], references: [id])
+  actorId     String?
+  action      String  // "license.issue" | "machine.wipe" | ...
+  targetType  String  // "License" | "Machine" | ...
+  targetId    String
+  ip          String?
+  userAgent   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  actor        User?         @relation(fields: [actorId], references: [id])
+
+  // IMMUTABLE — no UPDATE or DELETE permitted from the app layer.
+  // Enforced via Postgres GRANT: app role has INSERT + SELECT only on this table.
+  @@index([targetType, targetId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@index([organizationId, createdAt])
+}
+
+model EmailLog {
+  id         String   @id @default(cuid())
+  toEmail    String
+  template   String   // "license.issued" | "payment.failed" | ...
+  locale     String
+  status     String   // "queued" | "sent" | "bounced" | "failed"
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([toEmail])
+  @@index([createdAt])
+}
+
+model SupportTicket {
+  id         String        @id @default(cuid())
+  customer   Customer      @relation(fields: [customerId], references: [id])
+  customerId String
+  subject    String
+  status     TicketStatus  @default(OPEN)
+  priority   TicketPriority @default(NORMAL)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  customer  Customer @relation(fields: [customerId], references: [id])
+  messages  TicketMessage[]
+
+  @@index([status, priority])
+  @@index([customerId])
+}
+
+model TicketMessage {
+  id        String   @id @default(cuid())
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId  String
+  from      String   // "customer" | "agent"
+  authorId  String?
+  body      String
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id])
+
+  @@index([ticketId])
+}
+
+enum TicketStatus {
+  OPEN
+  RESOLVED
+  ESCALATED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}

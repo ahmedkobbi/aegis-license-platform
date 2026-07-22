@@ -1,0 +1,415 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Fingerprint,
+  KeyRound,
+  ShieldCheck,
+  Smartphone,
+  ServerCog,
+  Loader2,
+  ChevronRight,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
+import { useLocale } from './locale-provider';
+import { useMotionPrefs } from './motion-provider';
+import { AegisMark } from './aegis-mark';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
+import { useAppStore } from '@/stores/app-store';
+import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
+
+type Step = 'credentials' | 'passkey' | 'totp' | 'backup';
+
+export function LoginScreen() {
+  const { t, dir } = useLocale();
+  const { reducedMotion } = useMotionPrefs();
+  const signIn = useAppStore((s) => s.signIn);
+
+  const [step, setStep] = useState<Step>('credentials');
+  const [email, setEmail] = useState('owner@aegis-demo.io');
+  const [password, setPassword] = useState('demo-password');
+  const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
+  const [totpCode, setTotpCode] = useState('');
+  const [backupCode, setBackupCode] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Spring physics — downgraded to instant when reduced motion is preferred.
+  const spring = reducedMotion ? { duration: 0 } : { type: 'spring' as const, stiffness: 380, damping: 30 };
+  const slideDir = dir === 'rtl' ? 30 : -30;
+
+  // Conditional UI: surface a passkey suggestion right in the email field.
+  const [autofillHint, setAutofillHint] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setAutofillHint(true), 800);
+    return () => clearTimeout(id);
+  }, []);
+
+  function handlePasskey() {
+    setBusy(true);
+    // Demo only — real impl uses navigator.credentials.get({ publicKey }) via @simplewebauthn/browser.
+    setTimeout(() => {
+      setBusy(false);
+      toast.success('Passkey verified', { description: 'Signed in via Face ID / Touch ID' });
+      signIn('passkey');
+    }, 1200);
+  }
+
+  function handlePassword() {
+    if (!email || !password) {
+      toast.error('Enter email and password');
+      return;
+    }
+    setBusy(true);
+    setTimeout(() => {
+      setBusy(false);
+      // Admin / Owner requires AAL2 — bump to TOTP step.
+      toast.success('Password verified — AAL2 required', { description: 'Enter a 6-digit code from your authenticator' });
+      setStep('totp');
+    }, 900);
+  }
+
+  function handleTotp() {
+    if (totpCode.length !== 6) {
+      toast.error('Enter the full 6-digit code');
+      return;
+    }
+    setBusy(true);
+    setTimeout(() => {
+      setBusy(false);
+      toast.success('TOTP verified', { description: 'Signed in at AAL2' });
+      signIn('totp');
+    }, 900);
+  }
+
+  function handleBackup() {
+    if (backupCode.length < 8) {
+      toast.error('Enter a full backup code');
+      return;
+    }
+    setBusy(true);
+    setTimeout(() => {
+      setBusy(false);
+      toast.success('Backup code accepted', { description: 'Rotating remaining backup codes…' });
+      signIn('totp');
+    }, 900);
+  }
+
+  return (
+    <div className="min-h-screen grid lg:grid-cols-2 bg-[var(--canvas)]">
+      {/* ----- Left: brand panel (immersive, edge-to-edge) ----- */}
+      <div className="relative hidden lg:flex flex-col justify-between p-12 overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#0074E4] via-[#0B5BB5] to-[#062E5C]" />
+        {/* Decorative concentric rings — One UI 8.5 ambient motif */}
+        <div className="absolute -top-1/2 -start-1/4 size-[120%] rounded-full border border-white/10" />
+        <div className="absolute -top-1/3 -start-1/6 size-[100%] rounded-full border border-white/10" />
+        <div className="absolute -bottom-1/3 -end-1/4 size-[90%] rounded-full border border-white/10" />
+
+        <div className="relative z-10 flex items-center gap-3 text-white">
+          <AegisMark size={44} />
+          <div>
+            <div className="font-display font-extrabold text-2xl tracking-tight">Aegis</div>
+            <div className="text-sm text-white/70">{t('app.tagline')}</div>
+          </div>
+        </div>
+
+        <div className="relative z-10 text-white max-w-md">
+          <motion.h1
+            initial={reducedMotion ? false : { opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={spring}
+            className="font-display font-extrabold text-4xl leading-tight mb-4"
+          >
+            The licensing spine your desktop product deserves.
+          </motion.h1>
+          <p className="text-white/80 text-lg leading-relaxed">
+            Passkey-first auth, signed offline license certificates, Stripe + crypto wallet billing,
+            and a tightly-scoped, audit-logged remote lock/wipe kill switch.
+          </p>
+
+          <div className="mt-10 grid grid-cols-2 gap-3 text-sm">
+            <FeatureRow icon={Fingerprint} label={t('login.feature.passkey')} desc={t('login.feature.passkey.desc')} />
+            <FeatureRow icon={KeyRound} label={t('login.feature.totp')} desc={t('login.feature.totp.desc')} />
+            <FeatureRow icon={Smartphone} label={t('login.feature.device')} desc={t('login.feature.device.desc')} />
+            <FeatureRow icon={ServerCog} label={t('login.feature.kms')} desc={t('login.feature.kms.desc')} />
+          </div>
+        </div>
+
+        <div className="relative z-10 text-white/60 text-xs">
+          {t('login.secure')} · NIST SP 800-63-4 AAL2 · SOC 2 / ISO 27001 ready
+        </div>
+      </div>
+
+      {/* ----- Right: auth card ----- */}
+      <div className="flex items-center justify-center p-6 sm:p-12">
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, x: slideDir }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={spring}
+          className="w-full max-w-md"
+        >
+          <div className="surface-pop p-8">
+            <div className="flex items-center gap-3 mb-1">
+              <AegisMark size={36} className="lg:hidden" />
+              <div>
+                <h2 className="font-display font-bold text-2xl">{t('login.title')}</h2>
+                <p className="text-sm text-[var(--muted-foreground)]">{t('login.subtitle')}</p>
+              </div>
+            </div>
+
+            <AnimatePresence mode="wait">
+              {step === 'credentials' && (
+                <motion.div
+                  key="creds"
+                  initial={reducedMotion ? false : { opacity: 0, x: slideDir }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -slideDir }}
+                  transition={spring}
+                  className="mt-6 space-y-4"
+                >
+                  {/* Passkey primary — One UI big confident CTA */}
+                  <Button
+                    size="lg"
+                    className="w-full h-14 btn-pill text-base font-semibold"
+                    onClick={handlePasskey}
+                    disabled={busy}
+                  >
+                    {busy ? (
+                      <Loader2 className="size-5 animate-spin" />
+                    ) : (
+                      <Fingerprint className="size-5" />
+                    )}
+                    {t('login.passkey')}
+                  </Button>
+
+                  <div className="flex items-center gap-3">
+                    <div className="h-px flex-1 bg-[var(--border)]" />
+                    <span className="text-xs text-[var(--muted-foreground)] uppercase tracking-wider">
+                      {t('login.divider.or')}
+                    </span>
+                    <div className="h-px flex-1 bg-[var(--border)]" />
+                  </div>
+
+                  {/* Email + password fallback (kept permanently, not removed) */}
+                  <div className="space-y-2">
+                    <Label htmlFor="email">{t('login.email')}</Label>
+                    <div className="relative">
+                      <Input
+                        id="email"
+                        type="email"
+                        autoComplete="email webauthn"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="h-12 rounded-2xl pe-10"
+                        placeholder="you@company.com"
+                      />
+                      {autofillHint && (
+                        <motion.button
+                          initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={spring}
+                          onClick={handlePasskey}
+                          className="absolute end-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary)] bg-[var(--accent)] rounded-full px-2 py-1"
+                          aria-label={t('login.passkey')}
+                        >
+                          <Fingerprint className="size-3.5" /> Passkey
+                        </motion.button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="password">{t('login.password')}</Label>
+                    <div className="relative">
+                      <Input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="h-12 rounded-2xl pe-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                        aria-label="Toggle password visibility"
+                      >
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2 text-sm cursor-pointer">
+                      <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
+                      <span className="text-[var(--muted-foreground)]">{t('login.remember')}</span>
+                    </label>
+                    <button className="text-sm text-[var(--primary)] hover:underline">
+                      {t('login.forgot')}
+                    </button>
+                  </div>
+
+                  <Button
+                    variant="default"
+                    size="lg"
+                    className="w-full h-12 btn-pill"
+                    onClick={handlePassword}
+                    disabled={busy}
+                  >
+                    {t('login.continue')}
+                    <ChevronRight className="size-4 flip-rtl" />
+                  </Button>
+
+                  <div className="text-center text-xs text-[var(--muted-foreground)] pt-2">
+                    <ShieldCheck className="size-3.5 inline-block me-1" />
+                    {t('login.demo')}
+                  </div>
+                </motion.div>
+              )}
+
+              {step === 'totp' && (
+                <motion.div
+                  key="totp"
+                  initial={reducedMotion ? false : { opacity: 0, x: slideDir }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -slideDir }}
+                  transition={spring}
+                  className="mt-6 space-y-5"
+                >
+                  <button
+                    onClick={() => setStep('credentials')}
+                    className="inline-flex items-center gap-1 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  >
+                    <ArrowLeft className="size-4 flip-rtl" /> Back
+                  </button>
+
+                  <div className="text-center">
+                    <div className="size-14 rounded-full bg-[var(--accent)] text-[var(--accent-foreground)] flex items-center justify-center mx-auto mb-3">
+                      <KeyRound className="size-7" />
+                    </div>
+                    <h3 className="font-display font-bold text-xl">{t('login.totp')}</h3>
+                    <p className="text-sm text-[var(--muted-foreground)] mt-1">{t('login.totp.subtitle')}</p>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-3">
+                    <InputOTP
+                      maxLength={6}
+                      value={totpCode}
+                      onChange={(v) => setTotpCode(v)}
+                      containerClassName="gap-2"
+                    >
+                      <InputOTPGroup className="gap-2">
+                        <InputOTPSlot className="size-12 rounded-2xl text-xl font-display font-bold" index={0} />
+                        <InputOTPSlot className="size-12 rounded-2xl text-xl font-display font-bold" index={1} />
+                        <InputOTPSlot className="size-12 rounded-2xl text-xl font-display font-bold" index={2} />
+                      </InputOTPGroup>
+                      <span className="text-[var(--muted-foreground)]">–</span>
+                      <InputOTPGroup className="gap-2">
+                        <InputOTPSlot className="size-12 rounded-2xl text-xl font-display font-bold" index={3} />
+                        <InputOTPSlot className="size-12 rounded-2xl text-xl font-display font-bold" index={4} />
+                        <InputOTPSlot className="size-12 rounded-2xl text-xl font-display font-bold" index={5} />
+                      </InputOTPGroup>
+                    </InputOTP>
+                  </div>
+
+                  <Button
+                    size="lg"
+                    className="w-full h-12 btn-pill"
+                    onClick={handleTotp}
+                    disabled={busy || totpCode.length !== 6}
+                  >
+                    {busy ? <Loader2 className="size-5 animate-spin" /> : <ShieldCheck className="size-5" />}
+                    {t('login.continue')}
+                  </Button>
+
+                  <button
+                    onClick={() => setStep('backup')}
+                    className="w-full text-center text-sm text-[var(--primary)] hover:underline"
+                  >
+                    {t('login.backup')}
+                  </button>
+                </motion.div>
+              )}
+
+              {step === 'backup' && (
+                <motion.div
+                  key="backup"
+                  initial={reducedMotion ? false : { opacity: 0, x: slideDir }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -slideDir }}
+                  transition={spring}
+                  className="mt-6 space-y-5"
+                >
+                  <button
+                    onClick={() => setStep('totp')}
+                    className="inline-flex items-center gap-1 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  >
+                    <ArrowLeft className="size-4 flip-rtl" /> Back
+                  </button>
+
+                  <div>
+                    <h3 className="font-display font-bold text-xl">{t('login.backup')}</h3>
+                    <p className="text-sm text-[var(--muted-foreground)] mt-1">
+                      Single-use, hashed like passwords. Rotated on use.
+                    </p>
+                  </div>
+
+                  <Input
+                    value={backupCode}
+                    onChange={(e) => setBackupCode(e.target.value.toUpperCase())}
+                    placeholder="XXXX-XXXX-XXXX"
+                    className="h-12 rounded-2xl font-mono tracking-widest text-center text-lg"
+                  />
+
+                  <Button
+                    size="lg"
+                    className="w-full h-12 btn-pill"
+                    onClick={handleBackup}
+                    disabled={busy || backupCode.length < 8}
+                  >
+                    {busy ? <Loader2 className="size-5 animate-spin" /> : <ShieldCheck className="size-5" />}
+                    {t('login.continue')}
+                  </Button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          <p className="text-center text-xs text-[var(--muted-foreground)] mt-6">
+            By signing in you agree to the Aegis Terms and EULA, including the disclosed
+            kill-switch capability (Section 8.12 of the master spec).
+          </p>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+function FeatureRow({
+  icon: Icon,
+  label,
+  desc,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  desc: string;
+}) {
+  return (
+    <div className="flex items-start gap-2.5 rounded-2xl bg-white/8 backdrop-blur-sm p-3 border border-white/10">
+      <Icon className="size-4 text-white/80 mt-0.5 shrink-0" />
+      <div>
+        <div className="font-semibold text-white text-sm">{label}</div>
+        <div className="text-white/60 text-xs leading-snug">{desc}</div>
+      </div>
+    </div>
+  );
+}
