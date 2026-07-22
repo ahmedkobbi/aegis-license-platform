@@ -48,6 +48,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { LicenseDetailDrawer } from './license-detail-drawer';
 import { IssueLicenseDialog } from './issue-license-dialog';
+import { BulkActionBar, useLicenseBulkActions } from './bulk-action-bar';
+import { Checkbox } from '@/components/ui/checkbox';
+import { toastSuccess, toastWithUndo } from './toast';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -74,6 +77,26 @@ export function LicensesView() {
   const [page, setPage] = useState(0);
   const [issueOpen, setIssueOpen] = useState(false);
   const [drawerId, setDrawerId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const bulkActions = useLicenseBulkActions((action, ids) => {
+    console.log(`bulk ${action} on`, ids);
+  });
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function selectAll() {
+    setSelectedIds(new Set(pageItems.map((l) => l.id)));
+  }
+  function clearSelection() {
+    setSelectedIds(new Set());
+  }
 
   const filtered = useMemo(() => {
     return licenses.filter((l) => {
@@ -162,6 +185,13 @@ export function LicensesView() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-start text-xs uppercase tracking-wider text-[var(--muted-foreground)] bg-[var(--muted)]/40">
+                <th className="text-start font-medium px-4 py-3 w-10">
+                  <Checkbox
+                    checked={pageItems.length > 0 && pageItems.every((l) => selectedIds.has(l.id))}
+                    onCheckedChange={(v) => (v ? selectAll() : clearSelection())}
+                    aria-label="Select all on page"
+                  />
+                </th>
                 <th className="text-start font-medium px-4 py-3">{t('licenses.col.key')}</th>
                 <th className="text-start font-medium px-4 py-3">{t('licenses.col.customer')}</th>
                 <th className="text-start font-medium px-4 py-3 hidden md:table-cell">{t('licenses.col.product')}</th>
@@ -184,8 +214,18 @@ export function LicensesView() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: i * 0.02 }}
                       onClick={() => openDetail(license.id)}
-                      className="border-t border-[var(--border)] cursor-pointer hover:bg-[var(--accent)]/40 transition-colors group"
+                      className={cn(
+                        'border-t border-[var(--border)] cursor-pointer hover:bg-[var(--accent)]/40 transition-colors group',
+                        selectedIds.has(license.id) && 'bg-[color-mix(in_oklch,var(--primary)_4%,transparent)]'
+                      )}
                     >
+                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.has(license.id)}
+                          onCheckedChange={() => toggleSelect(license.id)}
+                          aria-label={`Select ${license.key}`}
+                        />
+                      </td>
                       <td className="px-4 py-3 font-mono text-xs">{license.key}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
@@ -247,7 +287,11 @@ export function LicensesView() {
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 className="rounded-xl gap-2 cursor-pointer text-[var(--destructive)] focus:text-[var(--destructive)]"
-                                onClick={() => toast.error('Revoke (demo)', { description: license.key })}
+                                onClick={() => toastWithUndo({
+                                  message: 'License revoked',
+                                  description: `${license.key} — effective on next heartbeat`,
+                                  onUndo: () => toastSuccess('License restored', { description: license.key }),
+                                })}
                               >
                                 <Ban className="size-4" /> {t('licenses.detail.actions.revoke')}
                               </DropdownMenuItem>
@@ -301,6 +345,16 @@ export function LicensesView() {
         onClose={() => { setDrawerId(null); selectLicense(null); }}
       />
       <IssueLicenseDialog open={issueOpen} onOpenChange={setIssueOpen} />
+
+      {/* Floating bulk action bar — appears when licenses are selected */}
+      <BulkActionBar
+        selectedIds={[...selectedIds]}
+        totalInView={pageItems.length}
+        onSelectAll={selectAll}
+        onClearSelection={clearSelection}
+        actions={bulkActions}
+        itemName="license"
+      />
     </div>
   );
 }

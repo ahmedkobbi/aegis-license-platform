@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   KeyRound,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
+import { SkeletonStatGrid, SkeletonPanel } from './skeleton';
 import { StatCard } from './stat-card';
 import { MrrChart, ActivationsChart, TamperChart, GeoBar } from './charts';
 import {
@@ -42,6 +44,15 @@ export function OverviewView() {
   const { widgetLayout, resetWidgetLayout } = useAppStore();
   const { toast } = useToast();
 
+  // Simulated loading — shows skeletons for ~600ms on first mount + on refresh.
+  // In production this would be tied to TanStack Query's `isLoading` flag.
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    setLoading(true);
+    const id = setTimeout(() => setLoading(false), 600);
+    return () => clearTimeout(id);
+  }, []);
+
   const activeLicenses = computeActiveLicenseCount();
   const machineCount = computeMachineCount();
   const walletBalance = computeWalletBalance();
@@ -57,6 +68,21 @@ export function OverviewView() {
     .slice(0, 5);
 
   const kpiSpark = activationSeries.map((d) => d.count).slice(-14);
+
+  // Loading state — skeleton shimmer instead of bare spinner (per master spec §6.1).
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <SkeletonStatGrid />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <SkeletonPanel />
+          <SkeletonPanel />
+          <SkeletonPanel />
+          <SkeletonPanel />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

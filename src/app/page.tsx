@@ -15,6 +15,7 @@ import { AuditView } from '@/components/aegis/audit-view';
 import { WalletView } from '@/components/aegis/wallet-view';
 import { SupportView } from '@/components/aegis/support-view';
 import { SettingsView } from '@/components/aegis/settings-view';
+import { CommandPalette } from '@/components/aegis/command-palette';
 
 export default function Home() {
   const { isAuthenticated, view } = useAppStore();
@@ -52,6 +53,8 @@ export default function Home() {
         </main>
       </div>
       <MobileNav />
+      {/* Global command palette — Cmd+K / Ctrl+K to open */}
+      <CommandPalette />
     </div>
   );
 }

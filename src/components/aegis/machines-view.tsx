@@ -44,6 +44,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { LockWipeDialog } from './lock-wipe-dialog';
+import { DestructiveConfirmDialog } from './destructive-confirm-dialog';
+import { toastSuccess, toastWarning } from './toast';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -54,6 +56,7 @@ export function MachinesView() {
   const [lockFilter, setLockFilter] = useState<'ALL' | MachineLockState>('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lockDialog, setLockDialog] = useState<{ machineId: string; type: 'LOCK' | 'WIPE_LICENSE' } | null>(null);
+  const [wipeDialog, setWipeDialog] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     return machines.filter((m) => {
@@ -69,6 +72,7 @@ export function MachinesView() {
   }, [query, lockFilter]);
 
   const selected = selectedId ? machines.find((m) => m.id === selectedId) : null;
+  const wipeMachine = wipeDialog ? machines.find((m) => m.id === wipeDialog) ?? null : null;
 
   return (
     <div className="space-y-4">
@@ -109,7 +113,7 @@ export function MachinesView() {
             index={i}
             onView={() => setSelectedId(machine.id)}
             onLock={() => setLockDialog({ machineId: machine.id, type: 'LOCK' })}
-            onWipe={() => setLockDialog({ machineId: machine.id, type: 'WIPE_LICENSE' })}
+            onWipe={() => setWipeDialog(machine.id)}
             onUnlock={() => toast.success('Unlock issued (demo)', { description: machine.name })}
           />
         ))}
@@ -122,7 +126,7 @@ export function MachinesView() {
             <MachineDetail
               machine={selected}
               onLock={() => setLockDialog({ machineId: selected.id, type: 'LOCK' })}
-              onWipe={() => setLockDialog({ machineId: selected.id, type: 'WIPE_LICENSE' })}
+              onWipe={() => setWipeDialog(selected.id)}
               onUnlock={() => toast.success('Unlock issued (demo)', { description: selected.name })}
               onHeartbeat={() => toast.info('Force heartbeat (demo)', { description: selected.name })}
             />
@@ -135,6 +139,27 @@ export function MachinesView() {
         onOpenChange={(o) => !o && setLockDialog(null)}
         machineId={lockDialog?.machineId ?? null}
         type={lockDialog?.type ?? 'LOCK'}
+      />
+
+      {/* Type-to-confirm WIPE — the highest-liability action gets extra friction */}
+      <DestructiveConfirmDialog
+        open={!!wipeDialog}
+        onOpenChange={(o) => !o && setWipeDialog(null)}
+        title={t('machines.wipe.title')}
+        description={t('machines.wipe.subtitle')}
+        confirmPhrase={wipeMachine?.name ?? ''}
+        confirmPhraseLabel="(the machine name)"
+        confirmLabel={t('machines.wipe.confirm')}
+        severity="wipe"
+        scope={{
+          willDelete: ['Local license certificate', 'Cached access + refresh tokens', 'Local license config'],
+          wontTouch: ['User documents', 'Other applications', 'OS-level changes'],
+        }}
+        onConfirm={async () => {
+          toastWarning('WIPE_LICENSE issued', {
+            description: `${wipeMachine?.name} — awaiting dual-control approval`,
+          });
+        }}
       />
     </div>
   );

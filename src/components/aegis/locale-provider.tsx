@@ -18,6 +18,11 @@ const STORAGE_KEY = 'aegis.locale';
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>('en');
 
+  const setLocale = useCallback((l: Locale) => {
+    setLocaleState(l);
+    if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, l);
+  }, []);
+
   // Hydrate from localStorage or browser preference on mount.
   useEffect(() => {
     const stored = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
@@ -42,10 +47,18 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     document.documentElement.dir = dir;
   }, [locale]);
 
-  const setLocale = useCallback((l: Locale) => {
-    setLocaleState(l);
-    if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, l);
-  }, []);
+  // Listen for cross-component locale changes (e.g., from the command palette).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<Locale>).detail;
+      if (detail && (detail === 'en' || detail === 'fr' || detail === 'ar' || detail === 'ru' || detail === 'zh-Hans')) {
+        setLocale(detail);
+      }
+    };
+    window.addEventListener('aegis:set-locale', handler);
+    return () => window.removeEventListener('aegis:set-locale', handler);
+  }, [setLocale]);
 
   const t = useCallback(
     (key: TranslationKey, vars?: Record<string, string | number>) => {

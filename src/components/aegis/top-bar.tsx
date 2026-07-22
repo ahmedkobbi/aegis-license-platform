@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Search, Bell, LogOut, User2, ChevronDown, Fingerprint } from 'lucide-react';
+import { Search, LogOut, User2, ChevronDown, Fingerprint, Command } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { ThemeToggle, LocaleSwitcher } from './theme-toggle';
+import { NotificationCenter } from './notification-center';
 import { useLocale } from './locale-provider';
 import { useAppStore } from '@/stores/app-store';
 import { currentUser, currentOrg } from '@/lib/mock-data';
@@ -44,6 +44,11 @@ export function TopBar() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Open the command palette from the search box click.
+  const openPalette = () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, ctrlKey: false }));
+  };
+
   return (
     <header
       className={cn(
@@ -61,28 +66,35 @@ export function TopBar() {
         </Badge>
       </div>
 
-      {/* Search (decorative - real impl hits /v1/search) */}
-      <div className="hidden lg:block w-72">
-        <div className="relative">
-          <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-[var(--muted-foreground)]" />
-          <Input
-            placeholder={t('common.search')}
-            className="h-10 rounded-full bg-[var(--accent)] border-transparent ps-10 pe-4 focus-visible:bg-[var(--surface)] focus-visible:border-[var(--primary)]"
-          />
-          <kbd className="hidden xl:inline-flex absolute end-3 top-1/2 -translate-y-1/2 items-center gap-1 rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]">
-            Ctrl K
-          </kbd>
-        </div>
-      </div>
+      {/* Search — opens the command palette (Cmd+K / Ctrl+K) */}
+      <button
+        onClick={openPalette}
+        className="hidden lg:flex items-center gap-3 w-72 h-10 rounded-full bg-[var(--accent)] border border-transparent ps-4 pe-3 text-sm text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--foreground)] transition-colors"
+        aria-label="Open command palette"
+      >
+        <Search className="size-4" />
+        <span className="flex-1 text-start">{t('common.search')}…</span>
+        <kbd className="hidden xl:inline-flex items-center gap-0.5 rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)] font-mono">
+          ⌘K
+        </kbd>
+      </button>
+
+      {/* Mobile search — icon button that opens the palette */}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="lg:hidden rounded-full size-10 hover:bg-[var(--accent)]"
+        onClick={openPalette}
+        aria-label="Search"
+      >
+        <Command className="size-5" />
+      </Button>
 
       <LocaleSwitcher />
       <ThemeToggle />
 
-      {/* Notifications */}
-      <Button variant="ghost" size="icon" className="rounded-full size-10 hover:bg-[var(--accent)] relative" aria-label="Notifications">
-        <Bell className="size-5" />
-        <span className="absolute top-2 end-2 size-2 rounded-full bg-[var(--destructive)] ring-2 ring-[var(--surface)]" />
-      </Button>
+      {/* Notifications — full dropdown panel */}
+      <NotificationCenter />
 
       {/* User menu */}
       <DropdownMenu>
