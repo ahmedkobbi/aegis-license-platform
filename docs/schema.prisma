@@ -500,3 +500,86 @@ enum TicketPriority {
   HIGH
   URGENT
 }
+
+// ---------------------------------------------------------------------------
+// Dead-letter queue — per §8.11: "a dead-letter queue with a manual-replay
+// button in the admin UI."
+// ---------------------------------------------------------------------------
+
+model DeadLetterEntry {
+  id            String   @id @default(cuid())
+  endpointId    String
+  endpointUrl   String
+  signingSecret String
+  event         String
+  payload       Json
+  lastError     String?
+  attempts      Int      @default(5)
+  createdAt     DateTime @default(now())
+
+  @@index([endpointId])
+  @@index([createdAt])
+  @@index([event])
+}
+
+// ---------------------------------------------------------------------------
+// Feature flags + entitlements — per §8.2: "entitlements JSON blob
+// (feature flags + numeric limits)." Made dynamic.
+// ---------------------------------------------------------------------------
+
+model FeatureFlag {
+  id                   String   @id @default(cuid())
+  key                  String   @unique
+  label                String
+  type                 String   // BOOLEAN | NUMERIC | ENUM
+  defaultValue         Json
+  description          String
+  metered              Boolean  @default(false)
+  resetPeriod          String?  // DAILY | MONTHLY | YEARLY | NEVER
+  softLimitThresholds  Json?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model EntitlementOverride {
+  id        String   @id @default(cuid())
+  scope     String   // ORG | PLAN | CUSTOMER | LICENSE
+  scopeId   String
+  flagKey   String
+  value     Json
+  reason    String
+  createdAt DateTime @default(now())
+  createdBy String
+
+  @@unique([scope, scopeId, flagKey])
+  @@index([flagKey])
+  @@index([scope, scopeId])
+}
+
+model UsageEvent {
+  id         String   @id @default(cuid())
+  customerId String
+  licenseId  String?
+  feature    String
+  quantity   Int
+  metadata   Json?
+  timestamp  DateTime @default(now())
+
+  @@index([customerId, feature, timestamp])
+  @@index([feature, timestamp])
+}
+
+model UsageRollup {
+  id             String   @id @default(cuid())
+  customerId     String
+  feature        String
+  periodStart    DateTime
+  periodEnd      DateTime
+  totalQuantity  Int
+  limitQuantity  Int?
+  percentage     Float?
+  state          String   // normal | approaching | warning | exceeded
+
+  @@unique([customerId, feature, periodStart])
+  @@index([customerId, feature])
+}

@@ -12,6 +12,11 @@ import { AuditModule } from './audit/audit.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { EntitlementsModule } from './entitlements/entitlements.module.js';
 import { HealthModule } from './health/health.module.js';
+import { QueuesModule } from './queues/queues.module.js';
+import { RealtimeModule } from './realtime/realtime.module.js';
+import { AegisI18nModule } from './i18n/i18n.module.js';
+import { SubscriptionModule } from './subscription/subscription.module.js';
+import { DlqModule } from './dlq/dlq.module.js';
 import { GlobalExceptionFilter } from './common/exception.filter.js';
 import { AuditInterceptor } from './audit/audit.interceptor.js';
 
@@ -77,6 +82,11 @@ import { AuditInterceptor } from './audit/audit.interceptor.js';
     NotificationsModule,
     EntitlementsModule,
     HealthModule,
+    QueuesModule,
+    RealtimeModule,
+    AegisI18nModule,
+    SubscriptionModule,
+    DlqModule,
   ],
   providers: [
     // Global exception filter — never leak stack traces in production.
