@@ -233,7 +233,12 @@ export function LicensesView() {
                           aria-label={`Select ${license.key}`}
                         />
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs">{license.key}</td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        {/* Shared-element transition — layoutId matches the drawer header */}
+                        <motion.span layoutId={`license-key-${license.id}`} transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 30 }}>
+                          {license.key}
+                        </motion.span>
+                      </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <span className="text-base">{customer?.countryFlag}</span>

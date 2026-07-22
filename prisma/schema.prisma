@@ -1,8 +1,16 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// ============================================================================
+// Aegis — Prisma schema (SQLite for local dev; PostgreSQL 18 for production)
+// ----------------------------------------------------------------------------
+// This is the active schema for the demo app. It mirrors the full PostgreSQL
+// production schema in docs/schema.prisma, but uses SQLite for local dev
+// (the sandbox can't run PostgreSQL).
+//
+// To switch to PostgreSQL for production:
+//   1. Change provider to "postgresql"
+//   2. Add: extensions = [pgcrypto, citext]
+//   3. Add the wallet ledger invariant trigger (see prisma/migrations/)
+//   4. Replace the URL with your production DATABASE_URL
+// ============================================================================
 
 generator client {
   provider = "prisma-client-js"
@@ -13,20 +21,400 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
+// ---------------------------------------------------------------------------
+// Organization & identity (per §7 + §8.1)
+// ---------------------------------------------------------------------------
+
+model Organization {
   id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
+  name      String
+  slug      String   @unique
+  plan      String   @default("starter")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  users        User[]
+  products     Product[]
+  customers    Customer[]
+  apiKeys      ApiKey[]
+  webhooks     WebhookEndpoint[]
 }
 
-model Post {
+model User {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  email          String   @unique
+  passwordHash   String
+  role           String   @default("SUPPORT")
+  mfaEnabled     Boolean  @default(false)
+  totpSecret     String?
+  currentChallenge String?
+  locale         String   @default("en")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+model PasskeyCredential {
+  id            String   @id @default(cuid())
+  userId        String
+  credentialId  String   @unique
+  publicKey     Bytes
+  counter       Int      @default(0)
+  deviceType    String
+  transports    String
+  backedUp      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  lastUsedAt    DateTime?
+
+  @@index([userId])
+}
+
+model BackupCode {
   id        String   @id @default(cuid())
-  title     String
-  content   String?
-  published Boolean  @default(false)
-  authorId  String
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model RefreshToken {
+  id             String   @id @default(cuid())
+  userId         String
+  tokenHash      String   @unique
+  family         String
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  replacedById   String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([family])
+}
+
+// ---------------------------------------------------------------------------
+// Catalog (per §7)
+// ---------------------------------------------------------------------------
+
+model Product {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  slug           String
+  createdAt      DateTime @default(now())
+  policies       Policy[]
+  licenses       License[]
+
+  @@unique([organizationId, slug])
+}
+
+model Policy {
+  id              String   @id @default(cuid())
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id])
+  name            String
+  type            String
+  durationDays    Int?
+  maxActivations  Int      @default(1)
+  gracePeriodDays Int      @default(7)
+  heartbeatHours  Int      @default(24)
+  entitlements    String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  licenses        License[]
+
+  @@index([productId])
+}
+
+// ---------------------------------------------------------------------------
+// Customer & License (per §7 + §8.2)
+// ---------------------------------------------------------------------------
+
+model Customer {
+  id               String   @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  email            String
+  name             String?
+  stripeCustomerId String?  @unique
+  locale           String   @default("en")
+  country          String?
+  createdAt        DateTime @default(now())
+  licenses         License[]
+  wallet           Wallet?
+  transactions     WalletTransaction[]
+  subscriptions    Subscription[]
+  supportTickets   SupportTicket[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+}
+
+model License {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id])
+  policyId   String
+  policy     Policy   @relation(fields: [policyId], references: [id])
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+  status     String   @default("ACTIVE")
+  issuedAt   DateTime @default(now())
+  expiresAt  DateTime?
+  metadata   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  machines   Machine[]
+
+  @@index([customerId])
+  @@index([status])
+}
+
+model Machine {
+  id            String   @id @default(cuid())
+  licenseId     String
+  license       License  @relation(fields: [licenseId], references: [id])
+  fingerprint   String
+  name          String?
+  os            String?
+  appVersion    String?
+  country       String?
+  activatedAt   DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+  deactivatedAt DateTime?
+  lockState     String   @default("NORMAL")
+  createdAt     DateTime @default(now())
+  commands      DeviceCommand[]
+  tamperSignals TamperSignal[]
+
+  @@unique([licenseId, fingerprint])
+  @@index([lastSeenAt])
+}
+
+model DeviceCommand {
+  id                  String   @id @default(cuid())
+  machineId           String
+  machine             Machine   @relation(fields: [machineId], references: [id])
+  type                String
+  reason              String
+  issuedByUserId      String?
+  requiresDualControl Boolean  @default(false)
+  approvedByUserId    String?
+  issuedAt            DateTime @default(now())
+  acknowledgedAt      DateTime?
+  status              String   @default("PENDING")
+  metadata            String?
+
+  @@index([machineId, status])
+}
+
+model TamperSignal {
+  id         String   @id @default(cuid())
+  machineId  String
+  machine    Machine  @relation(fields: [machineId], references: [id])
+  signalType String
+  riskScore  Int
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([machineId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Billing (per §8.4 + §8.10)
+// ---------------------------------------------------------------------------
+
+model Subscription {
+  id                String   @id @default(cuid())
+  customerId        String
+  customer          Customer  @relation(fields: [customerId], references: [id])
+  stripeSubId       String?  @unique
+  status            String
+  currentPeriodEnd  DateTime?
+  cancelAtPeriodEnd Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([customerId])
+}
+
+model Wallet {
+  id           String   @id @default(cuid())
+  customerId   String   @unique
+  customer     Customer  @relation(fields: [customerId], references: [id])
+  balanceCents Int      @default(0)
+  currency     String   @default("USD")
+  updatedAt    DateTime @updatedAt
+  createdAt    DateTime @default(now())
+  transactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id          String   @id @default(cuid())
+  walletId    String
+  wallet      Wallet   @relation(fields: [walletId], references: [id])
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  type        String
+  amountCents Int
+  currency    String   @default("USD")
+  provider    String
+  providerRef String?  @unique
+  status      String   @default("PENDING")
+  metadata    String?
+  createdAt   DateTime @default(now())
+
+  @@index([walletId])
+  @@index([customerId])
+}
+
+// ---------------------------------------------------------------------------
+// API keys, webhooks, audit, support (per §8.5 + §8.8 + §8.9 + §8.11)
+// ---------------------------------------------------------------------------
+
+model ApiKey {
+  id           String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name         String
+  keyHash      String   @unique
+  keyPrefix    String
+  scopes       String
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+model WebhookEndpoint {
+  id            String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  url           String
+  events        String
+  signingSecret String
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  organizationId String
+  actorId     String?
+  action      String
+  targetType  String
+  targetId    String
+  ip          String?
+  userAgent   String?
+  metadata    String?
+  createdAt   DateTime @default(now())
+
+  // IMMUTABLE — no UPDATE or DELETE permitted from the app layer.
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+model EmailLog {
+  id         String   @id @default(cuid())
+  toEmail    String
+  template   String
+  locale     String
+  status     String
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([toEmail])
+}
+
+model SupportTicket {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer  @relation(fields: [customerId], references: [id])
+  subject    String
+  status     String   @default("OPEN")
+  priority   String   @default("NORMAL")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([customerId])
+}
+
+// ---------------------------------------------------------------------------
+// Entitlements + DLQ (per §8.2 + §8.11)
+// ---------------------------------------------------------------------------
+
+model FeatureFlag {
+  id                   String   @id @default(cuid())
+  key                  String   @unique
+  label                String
+  type                 String
+  defaultValue         String
+  description          String
+  metered              Boolean  @default(false)
+  resetPeriod          String?
+  softLimitThresholds  String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model EntitlementOverride {
+  id        String   @id @default(cuid())
+  scope     String
+  scopeId   String
+  flagKey   String
+  value     String
+  reason    String
+  createdAt DateTime @default(now())
+  createdBy String
+
+  @@unique([scope, scopeId, flagKey])
+}
+
+model UsageEvent {
+  id         String   @id @default(cuid())
+  customerId String
+  licenseId  String?
+  feature    String
+  quantity   Int
+  metadata   String?
+  timestamp  DateTime @default(now())
+
+  @@index([customerId, feature, timestamp])
+}
+
+model UsageRollup {
+  id             String   @id @default(cuid())
+  customerId     String
+  feature        String
+  periodStart    DateTime
+  periodEnd      DateTime
+  totalQuantity  Int
+  limitQuantity  Int?
+  percentage     Float?
+  state          String
+
+  @@unique([customerId, feature, periodStart])
+}
+
+model DeadLetterEntry {
+  id            String   @id @default(cuid())
+  endpointId    String
+  endpointUrl   String
+  signingSecret String
+  event         String
+  payload       String
+  lastError     String?
+  attempts      Int      @default(5)
+  createdAt     DateTime @default(now())
+
+  @@index([endpointId])
+  @@index([createdAt])
 }

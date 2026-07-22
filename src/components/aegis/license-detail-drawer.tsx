@@ -95,7 +95,15 @@ export function LicenseDetailDrawer({
                   </div>
                   <LicenseStatusBadge status={license.status} />
                 </div>
-                <div className="font-mono text-lg tracking-wider mt-3 select-all">{license.key}</div>
+                {/* Per §6.1: "shared-element transitions between a license list row
+                    and its detail view" — layoutId connects this to the table row. */}
+                <motion.div
+                  layoutId={`license-key-${license.id}`}
+                  className="font-mono text-lg tracking-wider mt-3 select-all"
+                  transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 30 }}
+                >
+                  {license.key}
+                </motion.div>
               </SheetHeader>
 
               <div className="flex-1 overflow-y-auto scroll-soft px-6 py-5 space-y-6">

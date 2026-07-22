@@ -376,7 +376,26 @@ function PortalLicenseCard({
           {copied ? <Check className="size-3.5 text-[var(--success)]" /> : <Copy className="size-3.5" />}
           {copied ? 'Copied' : 'Copy key'}
         </Button>
-        <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={() => toast.success('License certificate downloaded (demo)')}>
+        <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={() => {
+          // Per §8.6: "Download the current license file / re-copy the license key."
+          // Generate a real .lic file from the certificate.
+          const licContent = JSON.stringify({
+            licenseKey: license.key,
+            licenseId: license.id,
+            certificate: license.certificate,
+            issuedAt: license.issuedAt,
+            expiresAt: license.expiresAt,
+            entitlements: license.entitlements,
+          }, null, 2);
+          const blob = new Blob([licContent], { type: 'application/octet-stream' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${license.key}.lic`;
+          a.click();
+          URL.revokeObjectURL(url);
+          toast.success('License file downloaded', { description: `${license.key}.lic` });
+        }}>
           <Download className="size-3.5" /> Certificate
         </Button>
         <div className="flex-1" />

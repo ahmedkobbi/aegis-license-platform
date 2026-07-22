@@ -41,10 +41,25 @@ export function TopBar() {
   const { t } = useLocale();
   const { view, signOut } = useAppStore();
   const [scrolled, setScrolled] = useState(false);
+  const [hidden, setHidden] = useState(false);
 
-  // Glass-bar effect on scroll — One UI disappearing status bar pattern.
+  // Glass-bar effect + auto-hide on scroll-down / reappear on scroll-up
+  // Per master spec §6.1: "the top bar blurs/fades on scroll rather than
+  // sitting on a hard divider, and can auto-hide on scroll-down / reappear
+  // on scroll-up (mirrors One UI's disappearing status/nav bars)."
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 4);
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 4);
+      // Auto-hide: hide when scrolling down past 80px, show when scrolling up
+      if (y > lastY && y > 80) {
+        setHidden(true);
+      } else {
+        setHidden(false);
+      }
+      lastY = y;
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
@@ -57,8 +72,9 @@ export function TopBar() {
   return (
     <header
       className={cn(
-        'sticky top-0 z-30 h-16 flex items-center gap-3 px-4 sm:px-6 transition-colors',
-        scrolled ? 'glass-bar border-b border-[var(--border)]' : 'bg-transparent'
+        'sticky top-0 z-30 h-16 flex items-center gap-3 px-4 sm:px-6 transition-all duration-300',
+        scrolled ? 'glass-bar border-b border-[var(--border)]' : 'bg-transparent',
+        hidden && '-translate-y-full opacity-0 pointer-events-none'
       )}
     >
       {/* Page title */}

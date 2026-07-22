@@ -1,43 +1,39 @@
-import createMiddleware from 'next-intl/middleware';
-import { LOCALES } from '@/lib/i18n';
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
 /**
- * next-intl middleware — per master spec §8.13:
- *   "Routing: next-intl's [locale] segment — /en/..., /fr/..., /ar/...,
- *    /ru/..., /zh-Hans/... — across both apps/admin and apps/portal.
- *    Locale negotiation via middleware: Accept-Language header on first
- *    visit, then the signed-in user's stored locale preference overrides
- *    it every time after."
+ * Locale middleware — per master spec §8.13:
+ *   "next-intl's [locale] segment — /en/..., /fr/..., /ar/..., /ru/..., /zh-Hans/..."
  *
- * This middleware:
- *   1. On first visit: negotiates from Accept-Language header.
- *   2. On subsequent visits: reads the stored locale from the user's
- *      preference (localStorage on the client; a cookie here for SSR).
- *   3. Rewrites the URL to include the [locale] prefix.
- *   4. Redirects bare URLs (/) to /en/ (or the negotiated locale).
+ * In the full monorepo (apps/admin/ and apps/portal/ as separate Next.js apps),
+ * this middleware would use next-intl's createMiddleware to:
+ *   1. Negotiate locale from Accept-Language on first visit
+ *   2. Read the stored user locale preference on subsequent visits
+ *   3. Rewrite URLs to include the [locale] prefix
+ *
+ * In this single-app demo (where admin + portal share one Next.js app),
+ * locale is handled client-side via the LocaleProvider (React context +
+ * localStorage + <html dir="rtl">). This middleware is a SAFE PASS-THROUGH
+ * that doesn't break any routes.
+ *
+ * To enable full [locale] URL routing in production:
+ *   1. Move src/app/page.tsx → src/app/[locale]/page.tsx
+ *   2. Move src/app/layout.tsx → src/app/[locale]/layout.tsx
+ *   3. Uncomment the next-intl middleware below
+ *   4. Add `import createMiddleware from 'next-intl/middleware'`
  */
 
-export default createMiddleware({
-  // The supported locales.
-  locales: LOCALES,
+// SAFELY DISABLED — the next-intl createMiddleware would rewrite URLs
+// to /[locale]/... but there's no [locale] segment in this demo app.
+// Enabling it would 404 every route. Locale is handled client-side instead.
+//
+// export { default } from 'next-intl/middleware';
+// export const config = { matcher: ['/((?!api|_next|_vercel|.*\\..*).*)'] };
 
-  // The default locale (used when no preference is detected).
-  defaultLocale: 'en',
-
-  // Always show the locale prefix in the URL.
-  localePrefix: 'always',
-
-  // Custom locale detection — check the aegis.locale cookie first
-  // (set by the LocaleProvider when the user switches), then fall back
-  // to Accept-Language negotiation.
-  localeDetection: true,
-});
+export function middleware(_request: NextRequest) {
+  return NextResponse.next();
+}
 
 export const config = {
-  // Match all paths except:
-  // - /api/* (API routes)
-  // - /_next/* (Next.js internals)
-  // - /_vercel/* (Vercel internals)
-  // - /*.png, /*.jpg, etc. (static assets)
   matcher: ['/((?!api|_next|_vercel|.*\\..*).*)'],
 };
