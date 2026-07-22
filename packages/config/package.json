@@ -1,0 +1,8 @@
+{
+  "name": "@aegis/config",
+  "version": "1.0.0",
+  "description": "Shared ESLint, TSConfig, and Tailwind configs for the Aegis monorepo",
+  "type": "module",
+  "main": "./src/index.ts",
+  "files": ["src"]
+}

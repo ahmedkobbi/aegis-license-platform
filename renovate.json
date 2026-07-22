@@ -1,0 +1,35 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":automergeMinor", ":dependencyDashboard"],
+  "schedule": ["before 6am on Monday"],
+  "rangeStrategy": "bump",
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["security"]
+  },
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "labels": ["major"]
+    },
+    {
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "automerge": true
+    },
+    {
+      "matchPackagePatterns": ["@nestjs/*", "@prisma/*"],
+      "labels": ["backend"]
+    },
+    {
+      "matchPackagePatterns": ["next", "react", "@radix-ui/*"],
+      "labels": ["frontend"]
+    },
+    {
+      "groupName": "noble crypto",
+      "matchPackagePatterns": ["@noble/*"]
+    }
+  ],
+  "ignoreDeps": []
+}

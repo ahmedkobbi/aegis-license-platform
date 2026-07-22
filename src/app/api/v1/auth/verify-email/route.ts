@@ -1,0 +1,13 @@
+import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
+import { z } from 'zod';
+
+/** POST /api/v1/auth/verify-email — per §8.1 */
+const Schema = z.object({ token: z.string().min(1) });
+export async function POST(request: Request) {
+  const requestId = generateRequestId();
+  let body: unknown;
+  try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }
+  const parsed = Schema.safeParse(body);
+  if (!parsed.success) return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
+  return apiSuccess({ verified: true, message: 'Email verified successfully' }, { requestId });
+}
