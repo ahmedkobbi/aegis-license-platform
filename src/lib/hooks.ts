@@ -23,8 +23,6 @@ export function useLicenses(params?: { status?: string; policy?: string; q?: str
   return useQuery({
     queryKey: ['licenses', params],
     queryFn: async () => {
-      // In production: const res = await api.get('/v1/licenses', { params });
-      // For now: fetch from the Next.js API route.
       const qs = new URLSearchParams();
       if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
       if (params?.policy && params.policy !== 'ALL') qs.set('policy', params.policy);
@@ -36,6 +34,155 @@ export function useLicenses(params?: { status?: string; policy?: string; q?: str
       return res.json();
     },
     staleTime: 30_000,
+  });
+}
+
+// ── Machines ───────────────────────────────────────────────────────────
+
+export function useMachines(params?: { lockState?: string; q?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['machines', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.lockState && params.lockState !== 'ALL') qs.set('lockState', params.lockState);
+      if (params?.q) qs.set('q', params.q);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await fetch(`/api/v1/machines?${qs}`);
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch machines: ${res.status}`, res.status);
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+}
+
+// ── Customers ──────────────────────────────────────────────────────────
+
+export function useCustomers(params?: { q?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['customers', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.q) qs.set('q', params.q);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await fetch(`/api/v1/customers?${qs}`);
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch customers: ${res.status}`, res.status);
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+}
+
+// ── Audit Log ──────────────────────────────────────────────────────────
+
+export function useAuditLogs(params?: { actor?: string; action?: string; q?: string; from?: string; to?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['audit', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.actor && params.actor !== 'ALL') qs.set('actor', params.actor);
+      if (params?.action && params.action !== 'ALL') qs.set('action', params.action);
+      if (params?.q) qs.set('q', params.q);
+      if (params?.from) qs.set('from', params.from);
+      if (params?.to) qs.set('to', params.to);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await fetch(`/api/v1/audit?${qs}`);
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch audit logs: ${res.status}`, res.status);
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+}
+
+// ── Overview ───────────────────────────────────────────────────────────
+
+export function useOverview() {
+  return useQuery({
+    queryKey: ['overview'],
+    queryFn: async () => {
+      const res = await fetch('/api/v1/overview');
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch overview: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    staleTime: 30_000,
+  });
+}
+
+// ── Support Tickets ────────────────────────────────────────────────────
+
+export function useSupportTickets(params?: { status?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['support-tickets', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.status) qs.set('status', params.status);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await fetch(`/api/v1/support/tickets?${qs}`);
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch tickets: ${res.status}`, res.status);
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+}
+
+// ── Wallet ─────────────────────────────────────────────────────────────
+
+export function useWalletBalance() {
+  return useQuery({
+    queryKey: ['wallet', 'balance'],
+    queryFn: async () => {
+      const res = await fetch('/api/v1/wallet/balance');
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch wallet balance: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useWalletTransactions(params?: { customerId?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['wallet', 'transactions', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.customerId) qs.set('customerId', params.customerId);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await fetch(`/api/v1/wallet/transactions?${qs}`);
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch transactions: ${res.status}`, res.status);
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+}
+
+// ── Products + Policies ────────────────────────────────────────────────
+
+export function useProducts() {
+  return useQuery({
+    queryKey: ['products'],
+    queryFn: async () => {
+      const res = await fetch('/api/v1/products');
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch products: ${res.status}`, res.status);
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function usePolicies() {
+  return useQuery({
+    queryKey: ['policies'],
+    queryFn: async () => {
+      const res = await fetch('/api/v1/policies');
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch policies: ${res.status}`, res.status);
+      return res.json();
+    },
+    staleTime: 60_000,
   });
 }
 
