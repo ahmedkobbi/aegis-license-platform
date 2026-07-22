@@ -315,8 +315,13 @@ export const customers: Customer[] = [
 
 const LICENSE_KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function genKey(): string {
-  const seg = () =>
-    Array.from({ length: 4 }, () => LICENSE_KEY_ALPHABET[Math.floor(Math.random() * LICENSE_KEY_ALPHABET.length)]).join('');
+  // Per §8.2: "backed by a cryptographically random secret, never sequential/guessable."
+  // Uses crypto.getRandomValues — not Math.random.
+  const seg = () => {
+    const bytes = new Uint8Array(4);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => LICENSE_KEY_ALPHABET[b % LICENSE_KEY_ALPHABET.length]).join('');
+  };
   return `AEGIS-${seg()}-${seg()}-${seg()}-${seg()}`;
 }
 

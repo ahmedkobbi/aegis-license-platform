@@ -82,3 +82,10 @@ export {
 } from './lock-wipe.js';
 
 export { AegisError } from './errors.js';
+
+export {
+  getSdkMessages,
+  detectLocale,
+  type SdkLocale,
+  type SdkMessages,
+} from './i18n.js';

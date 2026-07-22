@@ -1,0 +1,41 @@
+{
+  "license": {
+    "issued": "Your license has been issued",
+    "expiring": "Your license expires in {days} days",
+    "expired": "Your license has expired",
+    "revoked": "Your license has been revoked",
+    "suspended": "Your license has been suspended",
+    "banned": "Your license has been banned"
+  },
+  "payment": {
+    "failed": "Payment failed — action required",
+    "succeeded": "Payment succeeded"
+  },
+  "machine": {
+    "new_activation": "New machine activated on your license"
+  },
+  "validation": {
+    "invalid_email": "Email must be a valid email address",
+    "invalid_password": "Password must be at least 12 characters",
+    "invalid_license_key": "License key must be in format AEGIS-XXXX-XXXX-XXXX-XXXX",
+    "invalid_fingerprint": "Fingerprint must be sha256:<64 hex chars>",
+    "invalid_totp_code": "TOTP code must be 6 digits",
+    "invalid_idempotency_key": "Idempotency-Key header is required for this request"
+  },
+  "error": {
+    "UNAUTHORIZED": "Authentication required",
+    "FORBIDDEN": "You do not have permission to perform this action",
+    "NOT_FOUND": "The requested resource was not found",
+    "CONFLICT": "A conflict occurred — the resource may already exist",
+    "RATE_LIMITED": "Too many requests — please slow down",
+    "VALIDATION_ERROR": "Request validation failed",
+    "LICENSE_REVOKED": "This license has been revoked",
+    "LICENSE_SUSPENDED": "This license is suspended",
+    "LICENSE_EXPIRED": "This license has expired",
+    "LICENSE_BANNED": "This license has been banned for tamper violations",
+    "MAX_ACTIVATIONS_REACHED": "All seats for this license are in use",
+    "TOKEN_EXPIRED": "Your session has expired — please sign in again",
+    "TOKEN_REVOKED": "Token reuse detected — all sessions have been revoked for security",
+    "INTERNAL_ERROR": "An internal error occurred. Please try again."
+  }
+}

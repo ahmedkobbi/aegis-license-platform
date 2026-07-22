@@ -1,0 +1,41 @@
+{
+  "license": {
+    "issued": "Ваша лицензия выдана",
+    "expiring": "Ваша лицензия истекает через {days} дн.",
+    "expired": "Срок действия лицензии истёк",
+    "revoked": "Ваша лицензия отозвана",
+    "suspended": "Ваша лицензия приостановлена",
+    "banned": "Ваша лицензия заблокирована"
+  },
+  "payment": {
+    "failed": "Ошибка платежа — требуется действие",
+    "succeeded": "Платёж выполнен"
+  },
+  "machine": {
+    "new_activation": "Новый активированный компьютер"
+  },
+  "validation": {
+    "invalid_email": "Email должен быть действительным",
+    "invalid_password": "Пароль должен быть не менее 12 символов",
+    "invalid_license_key": "Ключ лицензии должен быть в формате AEGIS-XXXX-XXXX-XXXX-XXXX",
+    "invalid_fingerprint": "Отпечаток должен быть sha256:<64 hex>",
+    "invalid_totp_code": "Код TOTP должен быть 6 цифр",
+    "invalid_idempotency_key": "Заголовок Idempotency-Key обязателен"
+  },
+  "error": {
+    "UNAUTHORIZED": "Требуется аутентификация",
+    "FORBIDDEN": "У вас нет прав на это действие",
+    "NOT_FOUND": "Запрошенный ресурс не найден",
+    "CONFLICT": "Возник конфликт",
+    "RATE_LIMITED": "Слишком много запросов",
+    "VALIDATION_ERROR": "Ошибка валидации запроса",
+    "LICENSE_REVOKED": "Лицензия отозвана",
+    "LICENSE_SUSPENDED": "Лицензия приостановлена",
+    "LICENSE_EXPIRED": "Срок действия лицензии истёк",
+    "LICENSE_BANNED": "Лицензия заблокирована за вмешательство",
+    "MAX_ACTIVATIONS_REACHED": "Все места заняты",
+    "TOKEN_EXPIRED": "Сессия истекла — войдите снова",
+    "TOKEN_REVOKED": "Обнаружено повторное использование токена — все сессии отозваны",
+    "INTERNAL_ERROR": "Внутренняя ошибка. Повторите попытку."
+  }
+}
