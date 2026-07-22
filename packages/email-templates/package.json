@@ -1,0 +1,21 @@
+{
+  "name": "@aegis/email-templates",
+  "version": "1.0.0",
+  "description": "React Email templates for Aegis transactional emails — shared between API + admin preview",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "email dev",
+    "build": "email build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@react-email/components": "^0.0.31",
+    "react": "^19.0.0",
+    "react-email": "^3.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

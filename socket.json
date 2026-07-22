@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.socket.dev/config.json",
+  "version": 1,
+  "settings": {
+    "issueRules": {
+      "socketAlertCve": "error",
+      "socketAlertMalware": "error",
+      "socketAlertTelemetry": "warn",
+      "socketAlertLicense": "warn",
+      "socketAlertInstallScripts": "warn"
+    },
+    "enforceSettings": {
+      "enforceOnInstall": true,
+      "enforceOnPullRequest": true,
+      "blockOnInstall": true,
+      "blockOnPullRequest": true
+    },
+    "fileRules": {
+      "blockBinary": true,
+      "blockPostInstallScripts": false
+    }
+  },
+  "ignorePackages": []
+}
