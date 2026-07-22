@@ -28,6 +28,8 @@ const NAV_KEY_FOR_VIEW: Record<ViewKey, TranslationKey> = {
   machines: 'nav.machines',
   audit: 'nav.audit',
   wallet: 'nav.wallet',
+  usage: 'nav.dashboard', // falls back — usage/entitlements are custom labels
+  entitlements: 'nav.dashboard',
   support: 'nav.support',
   settings: 'nav.settings',
 };

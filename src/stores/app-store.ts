@@ -10,6 +10,8 @@ export type ViewKey =
   | 'machines'
   | 'audit'
   | 'wallet'
+  | 'usage'
+  | 'entitlements'
   | 'support'
   | 'settings';
 

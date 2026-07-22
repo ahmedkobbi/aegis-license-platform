@@ -10,6 +10,8 @@ import {
   Wallet,
   LifeBuoy,
   Settings,
+  Gauge,
+  Layers,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -40,6 +42,8 @@ export function Sidebar() {
     { key: 'overview', label: t('nav.dashboard'), icon: LayoutDashboard, group: 'overview' },
     { key: 'licenses', label: t('nav.licenses'), icon: KeyRound, group: 'overview', badge: 15 },
     { key: 'customers', label: t('nav.customers'), icon: Users, group: 'overview', badge: 12 },
+    { key: 'usage', label: 'Usage', icon: Gauge, group: 'overview' },
+    { key: 'entitlements', label: 'Entitlements', icon: Layers, group: 'overview' },
     { key: 'machines', label: t('nav.machines'), icon: MonitorSmartphone, group: 'security', badge: 17 },
     { key: 'audit', label: t('nav.audit'), icon: ScrollText, group: 'security' },
     { key: 'wallet', label: t('nav.wallet'), icon: Wallet, group: 'commerce' },

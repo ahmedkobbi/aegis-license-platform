@@ -12,6 +12,7 @@ import {
   Mail,
   Globe,
   Palette,
+  Flag,
   Plus,
   RotateCw,
   Ban,
@@ -39,8 +40,9 @@ import { WebhookDeliveryLog } from './webhook-delivery-log';
 import { AnomalyDetectionPanel } from './anomaly-detection';
 import { IpAllowListPanel } from './ip-allow-list';
 import { WhiteLabelPanel } from './white-label';
+import { FeatureFlagsManager } from './feature-flags-manager';
 
-type TabKey = 'organization' | 'policies' | 'apiKeys' | 'webhooks' | 'webhookDelivery' | 'emailTemplates' | 'security' | 'anomalies' | 'ipAllowList' | 'whiteLabel' | 'i18n';
+type TabKey = 'organization' | 'policies' | 'featureFlags' | 'apiKeys' | 'webhooks' | 'webhookDelivery' | 'emailTemplates' | 'security' | 'anomalies' | 'ipAllowList' | 'whiteLabel' | 'i18n';
 
 export function SettingsView() {
   const { t } = useLocale();
@@ -54,6 +56,9 @@ export function SettingsView() {
         </TabsTrigger>
         <TabsTrigger value="policies" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
           <FileText className="size-4" /> <span className="hidden sm:inline">{t('settings.tab.policies')}</span>
+        </TabsTrigger>
+        <TabsTrigger value="featureFlags" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
+          <Flag className="size-4" /> <span className="hidden lg:inline">Feature flags</span>
         </TabsTrigger>
         <TabsTrigger value="apiKeys" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
           <KeyRound className="size-4" /> <span className="hidden sm:inline">{t('settings.tab.apiKeys')}</span>
@@ -94,6 +99,7 @@ export function SettingsView() {
         >
           {tab === 'organization' && <OrganizationTab />}
           {tab === 'policies' && <PoliciesTab />}
+          {tab === 'featureFlags' && <FeatureFlagsManager />}
           {tab === 'apiKeys' && <ApiKeysTab />}
           {tab === 'webhooks' && <WebhooksTab />}
           {tab === 'webhookDelivery' && <WebhookDeliveryLog />}

@@ -64,6 +64,12 @@ export {
 } from './heartbeat.js';
 
 export {
+  UsageMeter,
+  type UsageMeterOptions,
+  type CurrentUsage,
+} from './usage-meter.js';
+
+export {
   checkIntegrity,
   detectDebugger,
   type TamperSignal,

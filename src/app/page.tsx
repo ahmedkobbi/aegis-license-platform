@@ -18,6 +18,8 @@ import { SettingsView } from '@/components/aegis/settings-view';
 import { CommandPalette } from '@/components/aegis/command-palette';
 import { CustomerPortal } from '@/components/aegis/customer-portal';
 import { ImpersonationBanner } from '@/components/aegis/impersonation-banner';
+import { UsageDashboard } from '@/components/aegis/usage-dashboard';
+import { EntitlementOverrideEditor } from '@/components/aegis/entitlement-editor';
 
 export default function Home() {
   const { isAuthenticated, view, mode, portalCustomerId, exitPortal } = useAppStore();
@@ -68,6 +70,8 @@ export default function Home() {
               {view === 'machines' && <MachinesView />}
               {view === 'audit' && <AuditView />}
               {view === 'wallet' && <WalletView />}
+              {view === 'usage' && <UsageDashboard />}
+              {view === 'entitlements' && <EntitlementOverrideEditor />}
               {view === 'support' && <SupportView />}
               {view === 'settings' && <SettingsView />}
             </motion.div>
