@@ -36,6 +36,7 @@ const NAV_KEY_FOR_VIEW: Record<ViewKey, TranslationKey> = {
   entitlements: 'nav.dashboard',
   sessions: 'nav.settings',
   support: 'nav.support',
+  enterprise: 'nav.settings',
   settings: 'nav.settings',
 };
 

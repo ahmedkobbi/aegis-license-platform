@@ -25,6 +25,7 @@ import { SessionManager } from '@/components/aegis/session-manager';
 import { DunningFlowView } from '@/components/aegis/dunning-flow';
 import { RevenueIntelligenceView } from '@/components/aegis/revenue-intelligence-view';
 import { CustomerIntelligenceView } from '@/components/aegis/customer-intelligence-view';
+import { EnterpriseSettingsView } from '@/components/aegis/enterprise-settings-view';
 
 export default function Home() {
   const { isAuthenticated, view, mode, portalCustomerId, exitPortal } = useAppStore();
@@ -83,6 +84,7 @@ export default function Home() {
               {view === 'entitlements' && <EntitlementOverrideEditor />}
               {view === 'sessions' && <SessionManager />}
               {view === 'support' && <SupportView />}
+              {view === 'enterprise' && <EnterpriseSettingsView />}
               {view === 'settings' && <SettingsView />}
             </motion.div>
           </AnimatePresence>

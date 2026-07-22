@@ -127,6 +127,31 @@ export function CommandPalette() {
     });
   }, [commands, query]);
 
+  // #11: Natural Language Query — when the query doesn't match any command
+  // but looks like a question, show an NLQ suggestion.
+  const [nlqResult, setNlqResult] = useState<{ response: string; action: { type: string; params: Record<string, unknown> } } | null>(null);
+  useEffect(() => {
+    if (!query.trim() || filtered.length > 0) { setNlqResult(null); return; }
+    // Only trigger NLQ for queries > 3 chars that look like questions
+    if (query.trim().length < 4) { setNlqResult(null); return; }
+    const id = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/v1/nlq', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query }),
+        });
+        const json = await res.json();
+        if (json.data?.confidence > 0.5) {
+          setNlqResult({ response: json.data.response, action: json.data.action });
+        } else {
+          setNlqResult(null);
+        }
+      } catch { setNlqResult(null); }
+    }, 300);
+    return () => clearTimeout(id);
+  }, [query, filtered.length]);
+
   // Group filtered items preserving order.
   const grouped = useMemo(() => {
     const groups = new Map<string, CommandItem[]>();
@@ -180,6 +205,26 @@ export function CommandPalette() {
             <CommandPrimitive.Empty>
               <div className="py-10 text-center text-sm text-[var(--muted-foreground)]">
                 No results for "<span className="text-[var(--foreground)] font-medium">{query}</span>"
+                {nlqResult && (
+                  <div className="mt-4 mx-4 p-3 rounded-2xl bg-[var(--accent)] text-start">
+                    <div className="flex items-center gap-2 text-xs text-[var(--primary)] font-medium mb-1">
+                      <span>AI</span> Natural Language Query
+                    </div>
+                    <p className="text-sm text-[var(--foreground)]">{nlqResult.response}</p>
+                    {nlqResult.action.type === 'navigate' && (
+                      <button
+                        onClick={() => {
+                          const view = nlqResult.action.params.view as string;
+                          if (view) setView(view as any);
+                          setOpen(false);
+                        }}
+                        className="mt-2 text-xs text-[var(--primary)] hover:underline font-medium"
+                      >
+                        Go to {nlqResult.action.params.view} →
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </CommandPrimitive.Empty>
 
