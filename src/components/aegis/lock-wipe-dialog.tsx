@@ -47,19 +47,35 @@ export function LockWipeDialog({
       return;
     }
     setSubmitting(true);
-    // Demo — real impl POSTs to /v1/admin/machines/{id}/commands with Idempotency-Key.
-    setTimeout(() => {
-      setSubmitting(false);
-      onOpenChange(false);
-      setReason('');
-      if (isWipe) {
-        toast.success('WIPE_LICENSE issued', {
-          description: dualControl ? 'Awaiting second admin approval' : 'Command queued for next heartbeat',
-        });
-      } else {
-        toast.success('LOCK issued', { description: 'Command queued for next heartbeat' });
-      }
-    }, 1100);
+    // Call the real API: POST /api/v1/admin/machines/:machineId/commands
+    fetch(`/api/v1/admin/machines/${machineId}/commands`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() },
+      body: JSON.stringify({ type, reason, requiresDualControl: dualControl }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error?.message ?? `HTTP ${res.status}`);
+        }
+        return res.json();
+      })
+      .then(() => {
+        setSubmitting(false);
+        onOpenChange(false);
+        setReason('');
+        if (isWipe) {
+          toast.success('WIPE_LICENSE issued', {
+            description: dualControl ? 'Awaiting second admin approval' : 'Command queued for next heartbeat',
+          });
+        } else {
+          toast.success('LOCK issued', { description: 'Command queued for next heartbeat' });
+        }
+      })
+      .catch((e) => {
+        setSubmitting(false);
+        toast.error('Failed to issue command', { description: (e as Error).message });
+      });
   }
 
   return (

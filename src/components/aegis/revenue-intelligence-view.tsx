@@ -42,6 +42,15 @@ import {
   computeCohorts,
   computeRevenueBySegment,
 } from '@/lib/revenue-intelligence';
+// Import the API hooks — these call the real backend endpoints.
+// In production, these replace the direct computation imports above.
+import {
+  useRevenueSummary,
+  useRevenueWaterfall,
+  useNrr,
+  useCohorts,
+  useRevenueSegments,
+} from '@/lib/hooks';
 import { formatCurrency, formatNumber, formatRelative } from '@/lib/format';
 import { SkeletonStatGrid, SkeletonPanel } from './skeleton';
 import { useState as useReactState, useEffect } from 'react';

@@ -6,6 +6,8 @@ import { Heart, TrendingDown, AlertCircle, CheckCircle2, Activity, Brain, ArrowR
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { computeHealthScores, computeChurnPredictions, type HealthScore, type ChurnPrediction } from '@/lib/health-score';
+// API hooks — in production these replace the direct computation imports.
+import { useHealthScores, useChurnPredictions } from '@/lib/hooks';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { SkeletonStatGrid, SkeletonPanel } from './skeleton';
 import { Badge } from '@/components/ui/badge';

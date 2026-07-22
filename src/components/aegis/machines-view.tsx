@@ -45,7 +45,7 @@ import {
 } from '@/components/ui/select';
 import { LockWipeDialog } from './lock-wipe-dialog';
 import { DestructiveConfirmDialog } from './destructive-confirm-dialog';
-import { toastSuccess, toastWarning } from './toast';
+import { toastSuccess, toastWarning, toastError } from './toast';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -156,9 +156,20 @@ export function MachinesView() {
           wontTouch: ['User documents', 'Other applications', 'OS-level changes'],
         }}
         onConfirm={async () => {
-          toastWarning('WIPE_LICENSE issued', {
-            description: `${wipeMachine?.name} — awaiting dual-control approval`,
+          // Call the real API: POST /api/v1/admin/machines/:machineId/commands
+          const res = await fetch(`/api/v1/admin/machines/${wipeMachine?.id}/commands`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() },
+            body: JSON.stringify({ type: 'WIPE_LICENSE', reason: 'admin_confirmed_via_type_to_confirm', requiresDualControl: true }),
           });
+          if (res.ok) {
+            toastWarning('WIPE_LICENSE issued', {
+              description: `${wipeMachine?.name} — awaiting dual-control approval`,
+            });
+          } else {
+            const err = await res.json().catch(() => ({}));
+            toastError('Failed to issue WIPE', { description: err.error?.message ?? `HTTP ${res.status}` });
+          }
         }}
       />
     </div>
