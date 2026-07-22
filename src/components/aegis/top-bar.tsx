@@ -24,6 +24,7 @@ import type { ViewKey } from '@/stores/app-store';
 const NAV_KEY_FOR_VIEW: Record<ViewKey, TranslationKey> = {
   overview: 'nav.dashboard',
   revenue: 'nav.dashboard',
+  intelligence: 'nav.dashboard',
   licenses: 'nav.licenses',
   lifecycle: 'nav.licenses',
   dunning: 'nav.wallet',

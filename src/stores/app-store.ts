@@ -6,6 +6,7 @@ import { persist } from 'zustand/middleware';
 export type ViewKey =
   | 'overview'
   | 'revenue'
+  | 'intelligence'
   | 'licenses'
   | 'lifecycle'
   | 'dunning'

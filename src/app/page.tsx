@@ -24,6 +24,7 @@ import { LicenseLifecycleView } from '@/components/aegis/license-lifecycle';
 import { SessionManager } from '@/components/aegis/session-manager';
 import { DunningFlowView } from '@/components/aegis/dunning-flow';
 import { RevenueIntelligenceView } from '@/components/aegis/revenue-intelligence-view';
+import { CustomerIntelligenceView } from '@/components/aegis/customer-intelligence-view';
 
 export default function Home() {
   const { isAuthenticated, view, mode, portalCustomerId, exitPortal } = useAppStore();
@@ -70,6 +71,7 @@ export default function Home() {
             >
               {view === 'overview' && <OverviewView />}
               {view === 'revenue' && <RevenueIntelligenceView />}
+              {view === 'intelligence' && <CustomerIntelligenceView />}
               {view === 'licenses' && <LicensesView />}
               {view === 'lifecycle' && <LicenseLifecycleView />}
               {view === 'customers' && <CustomersView />}

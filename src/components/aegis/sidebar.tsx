@@ -16,6 +16,7 @@ import {
   MonitorCog,
   CreditCard,
   TrendingUp,
+  Brain,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -45,6 +46,7 @@ export function Sidebar() {
   const items: NavItem[] = [
     { key: 'overview', label: t('nav.dashboard'), icon: LayoutDashboard, group: 'overview' },
     { key: 'revenue', label: 'Revenue', icon: TrendingUp, group: 'overview' },
+    { key: 'intelligence', label: 'Intelligence', icon: Brain, group: 'overview' },
     { key: 'licenses', label: t('nav.licenses'), icon: KeyRound, group: 'overview', badge: 15 },
     { key: 'lifecycle', label: 'Lifecycle', icon: GitBranch, group: 'overview' },
     { key: 'customers', label: t('nav.customers'), icon: Users, group: 'overview', badge: 12 },
