@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -14,6 +14,7 @@ import {
   Fingerprint,
   Eye,
   EyeOff,
+  Loader2,
 } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
@@ -35,43 +36,14 @@ import { cn } from '@/lib/utils';
 /**
  * TOTP enrollment dialog + backup codes viewer.
  *
- * Per master spec §8.1:
- *   "MFA via TOTP (Google Authenticator-compatible): generate a per-user
- *    secret with otpauth, build the standard otpauth://totp/... provisioning
- *    URI, and render it as a scannable QR code with qrcode (SVG, displayed
- *    large, with the manual entry key shown as text underneath for anyone
- *    who can't scan). Require one valid 6-digit code before enabling.
- *    Issue 8-10 single-use, hashed backup codes at the same time so a lost
- *    phone doesn't lock someone out of a paid account."
+ * SECURITY: The TOTP secret and backup codes are generated SERVER-SIDE
+ * via POST /api/v1/totp/enroll and GET /api/v1/totp/backup-codes.
+ * The client NEVER generates crypto secrets.
+ *
+ * Per master spec §8.1 + §10:
+ *   "TOTP secrets encrypted at rest (envelope encryption)."
+ *   "backup codes hashed like passwords, single-use."
  */
-
-function generateSecret(): string {
-  // Base32-encoded 20-byte secret (160 bits, per RFC 6238).
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const bytes = new Uint8Array(20);
-  crypto.getRandomValues(bytes);
-  let secret = '';
-  for (let i = 0; i < bytes.length; i++) {
-    secret += chars[(bytes[i] ?? 0) % 32];
-  }
-  return secret;
-}
-
-function generateBackupCodes(): string[] {
-  const codes: string[] = [];
-  for (let i = 0; i < 10; i++) {
-    // Format: XXXX-XXXX-XXXX (12 chars, easy to type)
-    const segments = [];
-    for (let s = 0; s < 3; s++) {
-      const bytes = new Uint8Array(2);
-      crypto.getRandomValues(bytes);
-      const num = ((bytes[0] ?? 0) << 8) | (bytes[1] ?? 0);
-      segments.push(num.toString(36).toUpperCase().padStart(4, '0').slice(0, 4));
-    }
-    codes.push(segments.join('-'));
-  }
-  return codes;
-}
 
 export function TotpEnrollmentDialog({
   open,
@@ -83,22 +55,64 @@ export function TotpEnrollmentDialog({
   const { t } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [step, setStep] = useState<'qr' | 'verify' | 'backup'>('qr');
-  const [secret] = useState(() => generateSecret());
-  const [backupCodes] = useState(() => generateBackupCodes());
+  const [secret, setSecret] = useState('');
+  const [otpauthUri, setOtpauthUri] = useState('');
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
   const [showCodes, setShowCodes] = useState(false);
+  const [loadingSecret, setLoadingSecret] = useState(false);
+  const [loadingBackupCodes, setLoadingBackupCodes] = useState(false);
 
-  // Build the otpauth:// URI per RFC 6238 + Google Authenticator spec.
-  const issuer = 'Aegis';
-  const account = 'owner@aegis-demo.io';
-  const otpauthUri = `otpauth://totp/${encodeURIComponent(`${issuer}:${account}`)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+  // SECURITY: Fetch TOTP secret from the SERVER — never generate client-side.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setLoadingSecret(true);
+    async function fetchSecret() {
+      try {
+        const res = await fetch('/api/v1/totp/enroll', { method: 'POST' });
+        if (!res.ok) throw new Error(`Server returned ${res.status}`);
+        const json = await res.json();
+        if (cancelled) return;
+        setSecret(json.data.secret);
+        setOtpauthUri(json.data.uri);
+      } catch (e) {
+        if (!cancelled) {
+          toast.error('Failed to generate TOTP secret', { description: (e as Error).message });
+          onOpenChange(false);
+        }
+      } finally {
+        if (!cancelled) setLoadingSecret(false);
+      }
+    }
+    void fetchSecret();
+    return () => { cancelled = true; };
+  }, [open, onOpenChange]);
+
+  // SECURITY: Fetch backup codes from the SERVER after TOTP verification.
+  const fetchBackupCodes = useCallback(async () => {
+    setLoadingBackupCodes(true);
+    try {
+      const res = await fetch('/api/v1/totp/backup-codes');
+      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+      const json = await res.json();
+      setBackupCodes(json.data.codes);
+    } catch (e) {
+      toast.error('Failed to generate backup codes', { description: (e as Error).message });
+    } finally {
+      setLoadingBackupCodes(false);
+    }
+  }, []);
 
   function reset() {
     setStep('qr');
     setCode('');
     setCopied(null);
     setShowCodes(false);
+    setSecret('');
+    setOtpauthUri('');
+    setBackupCodes([]);
   }
 
   function copy(text: string, label: string) {
@@ -107,6 +121,14 @@ export function TotpEnrollmentDialog({
     toast.success(`${label} copied`);
     setTimeout(() => setCopied(null), 2000);
   }
+
+  // Reset when dialog closes.
+  useEffect(() => {
+    if (!open) {
+      const id = setTimeout(reset, 300);
+      return () => clearTimeout(id);
+    }
+  }, [open]);
 
   function downloadBackupCodes() {
     const text = `Aegis — Backup Recovery Codes\nGenerated: ${new Date().toISOString()}\n\n${backupCodes.map((c, i) => `${(i + 1).toString().padStart(2, '0')}. ${c}`).join('\n')}\n\nEach code is single-use. Store securely. Do NOT share.`;
@@ -145,7 +167,13 @@ export function TotpEnrollmentDialog({
             >
               <div className="flex flex-col items-center gap-3">
                 <div className="bg-white p-4 rounded-2xl">
-                  <QRCodeSVG value={otpauthUri} size={180} level="M" />
+                  {loadingSecret ? (
+                    <div className="size-[180px] grid place-items-center">
+                      <Loader2 className="size-8 animate-spin text-[var(--muted-foreground)]" />
+                    </div>
+                  ) : (
+                    <QRCodeSVG value={otpauthUri} size={180} level="M" />
+                  )}
                 </div>
                 <p className="text-sm text-center text-[var(--muted-foreground)]">
                   Scan with your authenticator app
@@ -170,7 +198,7 @@ export function TotpEnrollmentDialog({
                 </p>
               </div>
 
-              <Button className="w-full rounded-full gap-2 h-11" onClick={() => setStep('verify')}>
+              <Button className="w-full rounded-full gap-2 h-11" onClick={() => setStep('verify')} disabled={loadingSecret || !secret}>
                 <Smartphone className="size-4" />
                 I've scanned the QR code
               </Button>
@@ -216,9 +244,21 @@ export function TotpEnrollmentDialog({
                 </Button>
                 <Button
                   className="rounded-full flex-1 gap-2"
-                  onClick={() => {
-                    toast.success('TOTP verified — generating backup codes');
-                    setStep('backup');
+                  onClick={async () => {
+                    // SECURITY: Verify the TOTP code server-side.
+                    try {
+                      const res = await fetch('/api/v1/totp/verify', {
+                        method: 'POST',
+                        headers: { 'content-type': 'application/json' },
+                        body: JSON.stringify({ code, secret }),
+                      });
+                      if (!res.ok) throw new Error('Verification failed');
+                      toast.success('TOTP verified — generating backup codes');
+                      await fetchBackupCodes();
+                      setStep('backup');
+                    } catch (e) {
+                      toast.error('Verification failed', { description: (e as Error).message });
+                    }
                   }}
                   disabled={code.length !== 6}
                 >
@@ -246,14 +286,20 @@ export function TotpEnrollmentDialog({
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {backupCodes.map((c, i) => (
-                  <div
-                    key={i}
-                    className="font-mono text-sm rounded-xl p-2 bg-[var(--muted)]/50 text-center tracking-wider"
-                  >
-                    {showCodes ? c : '••••-••••-••••'}
+                {loadingBackupCodes ? (
+                  <div className="col-span-2 py-4 grid place-items-center">
+                    <Loader2 className="size-6 animate-spin text-[var(--muted-foreground)]" />
                   </div>
-                ))}
+                ) : (
+                  backupCodes.map((c, i) => (
+                    <div
+                      key={i}
+                      className="font-mono text-sm rounded-xl p-2 bg-[var(--muted)]/50 text-center tracking-wider"
+                    >
+                      {showCodes ? c : '••••-••••-••••'}
+                    </div>
+                  ))
+                )}
               </div>
 
               <div className="flex items-center gap-2">
