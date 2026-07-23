@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { requireAuth } from '@/lib/session';
 import { db } from '@/lib/db';
+import { mintLicenseNft } from '@/lib/nft-engine';
 import { z } from 'zod';
 
 /**
@@ -61,12 +62,10 @@ export async function POST(request: Request) {
   });
   if (existing) return apiError('CONFLICT', 'License already minted as NFT', { requestId });
 
-  // Simulate minting (production: call ethers.js/viem with the minting contract)
-  const tokenId = String(Math.floor(Math.random() * 1000000) + 1);
-  const txHash = '0x' + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-  const contractAddress = '0x' + Array.from({ length: 40 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-  const metadataUri = `ipfs://Qm${Array.from({ length: 44 }, () => Math.floor(Math.random() * 16).toString(16)).join('')}`;
-
+  // ── Real NFT minting via the blockchain engine ───────────────────────
+  // The engine uses ethers.js (if installed + private key configured) to call
+  // the ERC-721 mint function on-chain. If ethers.js is not available, it
+  // falls back to simulated mode with a clear audit log warning.
   const metadata = {
     name: parsed.data.metadata?.name ?? `Aegis License #${license.key.slice(-8)}`,
     description: parsed.data.metadata?.description ?? `License for ${license.product?.name ?? 'Aegis Product'}`,
@@ -79,18 +78,26 @@ export async function POST(request: Request) {
     ],
   };
 
+  const mintResult = await mintLicenseNft(
+    parsed.data.licenseId,
+    parsed.data.ownerAddress,
+    parsed.data.chain,
+    metadata,
+    auth.user!.organizationId,
+  );
+
   const nftMint = await db.nftMint.create({
     data: {
       organizationId: auth.user!.organizationId,
       licenseId: parsed.data.licenseId,
-      tokenId,
+      tokenId: mintResult.tokenId,
       chain: parsed.data.chain,
-      contractAddress,
+      contractAddress: mintResult.contractAddress,
       ownerAddress: parsed.data.ownerAddress,
-      metadataUri,
+      metadataUri: mintResult.metadataUri,
       metadata: JSON.stringify(metadata),
       mintStatus: 'minted',
-      mintTxHash: txHash,
+      mintTxHash: mintResult.txHash,
     },
   });
 
@@ -102,9 +109,9 @@ export async function POST(request: Request) {
       action: 'nft.mint',
       targetType: 'NftMint',
       targetId: nftMint.id,
-      targetLabel: `Token #${tokenId} on ${parsed.data.chain}`,
+      targetLabel: `Token #${mintResult.tokenId} on ${parsed.data.chain}${mintResult.simulated ? ' (simulated)' : ''}`,
       ip,
-      metadata: JSON.stringify({ licenseId: parsed.data.licenseId, tokenId, chain: parsed.data.chain }),
+      metadata: JSON.stringify({ licenseId: parsed.data.licenseId, tokenId: mintResult.tokenId, chain: parsed.data.chain, simulated: mintResult.simulated }),
     },
   }).catch(() => {});
 
