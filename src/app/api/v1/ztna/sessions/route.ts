@@ -1,4 +1,5 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
+import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 
 /**
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const requestId = generateRequestId();
+
   const body = await request.json().catch(() => ({}));
   const { deviceId } = body as { deviceId?: string };
 

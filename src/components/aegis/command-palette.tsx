@@ -136,14 +136,17 @@ export function CommandPalette() {
     if (query.trim().length < 4) { setNlqResult(null); return; }
     const id = setTimeout(async () => {
       try {
-        const res = await fetch('/api/v1/nlq', {
+        const res = await fetch('/api/v1/nlq/query', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ query }),
+          body: JSON.stringify({ query, execute: false }),
         });
         const json = await res.json();
-        if (json.data?.confidence > 0.5) {
-          setNlqResult({ response: json.data.response, action: json.data.action });
+        if (json.data?.success && json.data?.translatedApi) {
+          setNlqResult({
+            response: json.data.resultSummary ?? json.data.translatedApi,
+            action: { type: 'navigate', params: { api: json.data.translatedApi } },
+          });
         } else {
           setNlqResult(null);
         }

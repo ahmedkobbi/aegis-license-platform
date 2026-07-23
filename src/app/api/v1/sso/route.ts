@@ -1,5 +1,7 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
+import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { validateFetchUrl } from '@/lib/security';
 import { z } from 'zod';
 
 /**
@@ -31,37 +33,33 @@ const UpsertSchema = z.object({
   groupMappings: z.array(z.object({ idpGroup: z.string(), aegisRole: z.string() })).optional(),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   const requestId = generateRequestId();
-  const sso = await db.sSOConnection.findFirst({
-    where: { organizationId: ORG_ID },
-  });
-  if (!sso) return apiSuccess({ sso: null }, { requestId });
+  const ip = getClientIp(request.headers);
+  const rl = checkRateLimit(`rl:sso-config:${ip}`, { limit: 20, windowMs: 60000 });
+  if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many requests', { requestId, status: 429 });
 
-  // Never return the SCIM token hash.
-  const { scimBearerTokenHash, scimBearerTokenPrefix, ...safe } = sso;
-  return apiSuccess({
-    sso: {
-      ...safe,
-      groupMappings: safe.groupMappings ? JSON.parse(safe.groupMappings) : [],
-      scimTokenConfigured: !!scimBearerTokenHash,
-      scimTokenPrefix: scimBearerTokenPrefix ?? null,
-    },
-  }, { requestId });
-}
 
-export async function POST(request: Request) {
-  const requestId = generateRequestId();
   let body: unknown;
   try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }
   const parsed = UpsertSchema.safeParse(body);
   if (!parsed.success) return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
 
   // Fetch + cache IdP metadata if a URL was provided.
+  // SECURITY: validate the URL to prevent SSRF (blocking private IPs,
+  // loopback, cloud metadata endpoints, non-HTTP schemes).
   let metadataXml = parsed.data.idpMetadataXml ?? null;
   if (parsed.data.idpMetadataUrl && !metadataXml) {
+    const safeUrl = validateFetchUrl(parsed.data.idpMetadataUrl);
+    if (!safeUrl) {
+      return apiError('VALIDATION_ERROR', 'IdP metadata URL must be a public HTTP(S) endpoint (private IPs blocked)', { requestId });
+    }
     try {
-      const res = await fetch(parsed.data.idpMetadataUrl, { signal: AbortSignal.timeout(10_000) });
+      const res = await fetch(safeUrl.toString(), {
+        signal: AbortSignal.timeout(10_000),
+        redirect: 'error', // don't follow redirects (SSRF via redirect)
+        headers: { 'accept': 'application/xml,text/xml' },
+      });
       if (res.ok) metadataXml = await res.text();
     } catch (e) {
       return apiError('VALIDATION_ERROR', `Failed to fetch IdP metadata: ${(e as Error).message}`, { requestId });

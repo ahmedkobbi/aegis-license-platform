@@ -46,25 +46,9 @@ import { TotpEnrollmentDialog } from './totp-enrollment-dialog';
 type TabKey = 'organization' | 'policies' | 'featureFlags' | 'apiKeys' | 'webhooks' | 'webhookDelivery' | 'emailTemplates' | 'security' | 'anomalies' | 'ipAllowList' | 'whiteLabel' | 'i18n';
 
 export function SettingsView() {
-  const { data: policiesData } = usePolicies();
-  const policies = policiesData?.items ?? [];
-  const { data: apiKeysData } = useApiKeys();
-  const apiKeys = apiKeysData ?? [];
-  const { data: webhooksData } = useWebhooks();
-  const webhookEndpoints = webhooksData ?? [];
-  const { data: productsData } = useProducts();
-  const products = productsData?.items ?? [];
-
-
-  const { data: apiKeysData } = useApiKeys();
-  const apiKeys = apiKeysData ?? [];
-  const { data: policiesData } = usePolicies();
-  const policies = policiesData?.items ?? [];
-  const { data: productsData } = useProducts();
-  const products = productsData?.items ?? [];
-  const { data: webhooksData } = useWebhooks();
-  const webhookEndpoints = webhooksData ?? [];
   const { t } = useLocale();
+  const { data: webhooksData } = useWebhooks();
+  const webhookEndpoints = webhooksData ?? [];
   const [tab, setTab] = useState<TabKey>('organization');
 
   return (

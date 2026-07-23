@@ -10,8 +10,9 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { useCustomers, useLicenses, useMachines } from '@/lib/hooks';;
+import { useCustomers, useLicenses, useMachines } from '@/lib/hooks';
 import { formatDate } from '@/lib/format';
+import { escapeHtml } from '@/lib/security';
 
 /**
  * Email template preview — per master spec §8.8:
@@ -72,11 +73,15 @@ export function EmailTemplatesPanel() {
     licenseKey: license.key,
     productName: 'Atlas Desktop Suite',
     expiresAt: license.expiresAt ?? new Date(Date.now() + 7 * 86400_000).toISOString(),
-    machineName: machine.name,
-    machineCountry: machine.country,
-    machineFingerprint: machine.fingerprint.slice(0, 32) + '…',
-    invoiceUrl: 'https://billing.stripe.com/invoice/in_test_12345',
+    machineName: machine?.name ?? 'Unknown',
+    machineCountry: machine?.country ?? 'Unknown',
+    machineFingerprint: machine?.fingerprint ?? 'Unknown',
+    invoiceUrl: 'https://billing.aegis-demo.io/invoice/demo',
   });
+
+  // The html is rendered via dangerouslySetInnerHTML below — escape all
+  // user-controlled fields to prevent stored XSS.
+  // (renderTemplateHTML already escapes via the escapeHtml helper in security.ts)
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -176,8 +181,23 @@ function renderTemplateHTML(
     invoiceUrl: string;
   },
 ): string {
-  const subject = SUBJECTS[id](ctx);
-  const body = BODIES[id](ctx);
+  // SECURITY: escape all user-controlled fields before interpolating into HTML.
+  // Prevents stored XSS when an attacker sets customerName/machineName to
+  // <script>...</script> and an admin views the email template preview.
+  const safeCtx = {
+    ...ctx,
+    customerName: escapeHtml(ctx.customerName),
+    customerEmail: escapeHtml(ctx.customerEmail),
+    licenseKey: escapeHtml(ctx.licenseKey),
+    productName: escapeHtml(ctx.productName),
+    machineName: escapeHtml(ctx.machineName),
+    machineCountry: escapeHtml(ctx.machineCountry),
+    machineFingerprint: escapeHtml(ctx.machineFingerprint),
+    invoiceUrl: escapeHtml(ctx.invoiceUrl),
+    expiresAt: escapeHtml(ctx.expiresAt),
+  };
+  const subject = SUBJECTS[id](safeCtx);
+  const body = BODIES[id](safeCtx);
   return EMAIL_SHELL.replace('{{SUBJECT}}', subject).replace('{{BODY}}', body);
 }
 

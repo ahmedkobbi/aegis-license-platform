@@ -1,4 +1,5 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
+import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { z } from 'zod';
 
 /** POST /api/v1/passkey/register/verify — verify the WebAuthn registration response */

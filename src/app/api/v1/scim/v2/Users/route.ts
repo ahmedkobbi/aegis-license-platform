@@ -1,4 +1,5 @@
 import { apiError, apiSuccess, generateRequestId } from '@/lib/api-response';
+import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { createHash } from 'node:crypto';
 
@@ -98,6 +99,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const requestId = generateRequestId();
+
   if (!(await validateScimToken(request))) return scimError(401, 'Invalid SCIM bearer token', requestId);
 
   const body = await request.json().catch(() => null);

@@ -1,4 +1,5 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
+import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 
 /**

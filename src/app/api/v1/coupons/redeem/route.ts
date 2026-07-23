@@ -1,4 +1,5 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
+import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 
 /**
@@ -77,10 +78,27 @@ export async function POST(request: Request) {
       },
     });
 
-    await tx.coupon.update({
-      where: { id: lockedCoupon.id },
-      data: { redemptionsCount: { increment: 1 } },
-    });
+    // Atomic increment with a WHERE guard — prevents race condition where
+    // two concurrent redemptions both pass the maxRedemptions check above.
+    // If maxRedemptions is set, only increment if we haven't hit the cap.
+    if (lockedCoupon.maxRedemptions !== null) {
+      const updateResult = await tx.coupon.updateMany({
+        where: {
+          id: lockedCoupon.id,
+          redemptionsCount: { lt: lockedCoupon.maxRedemptions },
+        },
+        data: { redemptionsCount: { increment: 1 } },
+      });
+      if (updateResult.count === 0) {
+        // Another concurrent redemption hit the cap first — rollback.
+        throw new Error('Max redemptions reached (concurrent)');
+      }
+    } else {
+      await tx.coupon.update({
+        where: { id: lockedCoupon.id },
+        data: { redemptionsCount: { increment: 1 } },
+      });
+    }
 
     // Side-effects for non-monetary discount types
     if (lockedCoupon.discountType === 'trial_extension' && licenseId) {
