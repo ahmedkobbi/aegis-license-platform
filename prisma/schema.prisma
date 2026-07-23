@@ -43,6 +43,12 @@ model Organization {
   tamperRules       TamperRule[]
   ipAllowlist       IpAllowlistEntry[]
   sdkBuilds         SdkBuild[]
+  darkWebScans      DarkWebScan[]
+  nftMints          NftMint[]
+  complianceEvidence ComplianceEvidence[]
+  partners          Partner[]
+  lifecycleRules    LifecycleRule[]
+  sdkTelemetry      SdkTelemetry[]
 }
 
 model User {
@@ -163,6 +169,7 @@ model Customer {
   subscriptions    Subscription[]
   supportTickets   SupportTicket[]
   couponRedemptions CouponRedemption[]
+  partnerSales     PartnerSale[]
 
   @@unique([organizationId, email])
   @@index([organizationId])
@@ -186,6 +193,7 @@ model License {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   machines     Machine[]
+  nftMints     NftMint[]
 
   @@index([customerId])
   @@index([status])
@@ -321,9 +329,12 @@ model WebhookEndpoint {
   signingSecret String
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
+  deliveries    WebhookDelivery[]
 
   @@index([organizationId])
 }
+
+// WebhookDelivery model is defined later in the new-features section
 
 model AuditLog {
   id         String   @id @default(cuid())
@@ -733,3 +744,211 @@ model WebhookSimulation {
 
 // Add relations back to Organization and User for the new models
 // (Organization already has these relations declared above; User gets new ones)
+
+// ---------------------------------------------------------------------------
+// New Features — Dark Web Monitoring, NFT Minting, Compliance, Partners,
+// Lifecycle Rules, SDK Telemetry, Webhook Timeline
+// ---------------------------------------------------------------------------
+
+model DarkWebScan {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  scanType        String   // license_keys | credentials | domains | emails
+  status          String   @default("pending") // pending | running | completed | failed
+  sourceCount     Int      @default(0)
+  breachCount     Int      @default(0)
+  matchedCount    Int      @default(0)
+  findingsJson    String   @default("[]") // JSON array of findings (legacy/summary)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime @default(now())
+  findings        DarkWebFinding[]
+
+  @@index([organizationId])
+  @@index([scanType])
+}
+
+model DarkWebFinding {
+  id              String   @id @default(cuid())
+  scanId          String
+  scan            DarkWebScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  severity        String   // critical | high | medium | low
+  source          String   // pastebin | telegram | github | forum | breach_db
+  sourceUrl       String?
+  matchedValue    String   // the leaked value (masked)
+  matchedType     String   // license_key | email | credential | domain
+  contextSnippet  String?
+  firstSeenAt     DateTime
+  lastSeenAt      DateTime
+  remediationStatus String @default("open") // open | acknowledged | resolved
+  createdAt       DateTime @default(now())
+
+  @@index([scanId])
+  @@index([severity])
+}
+
+model NftMint {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  licenseId       String
+  license         License   @relation(fields: [licenseId], references: [id])
+  tokenId         String?  @unique // on-chain token ID (null until minted)
+  chain           String   @default("polygon") // ethereum | polygon | base | arbitrum
+  contractAddress String
+  ownerAddress    String
+  metadataUri     String?  // IPFS URI for the NFT metadata
+  metadata        String   @default("{}") // JSON: { name, description, image, attributes }
+  mintStatus      String   @default("pending") // pending | minting | minted | failed
+  mintTxHash      String?
+  transferCount   Int      @default(0)
+  floorPriceEth   Float?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  transfers       NftTransfer[]
+
+  @@index([organizationId])
+  @@index([licenseId])
+  @@index([ownerAddress])
+}
+
+model NftTransfer {
+  id              String   @id @default(cuid())
+  nftMintId       String
+  nftMint         NftMint   @relation(fields: [nftMintId], references: [id])
+  fromAddress     String
+  toAddress       String
+  txHash          String?  @unique
+  transferType    String   // sale | gift | escrow | return
+  salePriceEth    Float?
+  blockNumber     Int?
+  createdAt       DateTime @default(now())
+
+  @@index([nftMintId])
+  @@index([fromAddress])
+  @@index([toAddress])
+}
+
+model ComplianceEvidence {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  framework       String   // GDPR | SOC2 | ISO27001 | HIPAA | PCI_DSS
+  control         String   // e.g. "CC6.1", "A.9.1.1", "164.312(a)(1)"
+  evidenceType    String   // screenshot | log_export | config | policy_doc | audit_report
+  evidenceUrl     String?
+  evidenceHash    String?  // SHA-256 hash for tamper detection
+  status          String   @default("collected") // collected | under_review | approved | rejected | expired
+  collectedBy     String
+  reviewedBy      String?
+  validFrom       DateTime
+  validUntil      DateTime?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([framework])
+  @@index([status])
+}
+
+model Partner {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  name            String
+  email           String
+  tier            String   @default("silver") // bronze | silver | gold | platinum
+  commissionRate  Float    @default(0.15) // 15%
+  stripeAccountId String?
+  referralCode    String   @unique
+  totalSalesCents Int      @default(0)
+  totalCommissionCents Int @default(0)
+  status          String   @default("active") // active | suspended | terminated
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  sales           PartnerSale[]
+
+  @@index([organizationId])
+  @@index([referralCode])
+}
+
+model PartnerSale {
+  id              String   @id @default(cuid())
+  partnerId       String
+  partner         Partner   @relation(fields: [partnerId], references: [id])
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id])
+  licenseId       String?
+  saleAmountCents Int
+  commissionCents Int
+  status          String   @default("pending") // pending | paid | refunded
+  paidAt          DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([partnerId])
+  @@index([customerId])
+}
+
+model LifecycleRule {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  name            String
+  trigger         String   // license.expiring | license.expired | payment.failed | usage.threshold | tamper.detected | customer.churn_risk
+  triggerConditions String @default("{}") // JSON: { daysBeforeExpiry, usagePercent, riskScore }
+  action          String   // notify | extend | suspend | escalate | webhook | email
+  actionParams    String   @default("{}") // JSON: { extendDays, webhookUrl, emailTemplate }
+  enabled         Boolean  @default(true)
+  lastTriggeredAt DateTime?
+  triggerCount    Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([trigger])
+}
+
+model SdkTelemetry {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  sdkVersion      String
+  language        String   // typescript | python | go | rust | java | csharp
+  licenseId       String?
+  machineId       String?
+  event           String   // activate | heartbeat | validate | deactivate | error | crash
+  duration        Int?     // ms
+  success         Boolean  @default(true)
+  errorMessage    String?
+  metadata        String   @default("{}") // JSON
+  timestamp       DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([language])
+  @@index([event])
+  @@index([timestamp])
+}
+
+model WebhookDelivery {
+  id              String   @id @default(cuid())
+  endpointId      String
+  endpoint        WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  event           String
+  payload         String
+  requestHeaders  String   @default("{}") // JSON
+  responseStatus  Int?
+  responseBody    String?
+  responseTimeMs  Int?
+  attempt         Int      @default(1)
+  status          String   @default("pending") // pending | delivered | failed | retrying | dead_letter
+  nextRetryAt     DateTime?
+  errorMessage    String?
+  deliveredAt     DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([endpointId])
+  @@index([status])
+  @@index([createdAt])
+}
