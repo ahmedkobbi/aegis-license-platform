@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { getIdempotentResponse, storeIdempotentResponse } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { z } from 'zod';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/support/tickets — list tickets
@@ -17,6 +18,9 @@ const CreateSchema = z.object({
 });
 
 export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const url = new URL(request.url);
   const status = url.searchParams.get('status');
@@ -46,6 +50,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const idempKey = request.headers.get('idempotency-key');
   if (idempKey) {

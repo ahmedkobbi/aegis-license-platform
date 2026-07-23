@@ -1,5 +1,6 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/anomaly
@@ -8,7 +9,10 @@ import { db } from '@/lib/db';
  * Returns activations scored for anomaly probability (0-100).
  * Each score includes top contributing factors (explainable AI).
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
 
   const signals = await db.tamperSignal.findMany({

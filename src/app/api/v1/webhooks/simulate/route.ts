@@ -1,6 +1,7 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/webhooks/simulate
@@ -24,6 +25,9 @@ const EVENT_TEMPLATES: Record<string, () => Record<string, unknown>> = {
 };
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const body = await request.json().catch(() => null);
   if (!body) return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });

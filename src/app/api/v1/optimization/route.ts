@@ -2,6 +2,7 @@ import { apiSuccess, generateRequestId } from '@/lib/api-response';
 import { computeUsage } from '@/lib/entitlements';
 import { computeHealthScore } from '@/lib/health-score';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/optimization
@@ -20,7 +21,10 @@ const PLAN_PRICES: Record<string, number> = {
   enterprise: 49900,
 };
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
 
   const customers = await db.customer.findMany({

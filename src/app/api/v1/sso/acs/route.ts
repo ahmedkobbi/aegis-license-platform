@@ -1,6 +1,7 @@
 import { apiError, apiSuccess, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { verifySamlResponse } from '@/lib/saml';
 
 /**
  * POST /api/v1/sso/acs
@@ -34,18 +35,30 @@ export async function POST(request: Request) {
     return apiError('VALIDATION_ERROR', 'Invalid base64 SAMLResponse', { requestId });
   }
 
-  // Extract NameID (email) + attributes (groups) via regex — production would
-  // use a real SAML library with signature verification.
-  const nameIdMatch = xml.match(/<saml:NameID[^>]*>([^<]+)<\/saml:NameID>/);
-  const email = nameIdMatch?.[1];
-  if (!email) return apiError('VALIDATION_ERROR', 'No NameID (email) in SAML response', { requestId });
-
-  const groupMatches = Array.from(xml.matchAll(/<saml:Attribute[^>]*Name="groups"[^>]*>[\s\S]*?<saml:AttributeValue[^>]*>([^<]+)<\/saml:AttributeValue>/g));
-  const idpGroups = groupMatches.map((m) => m[1]);
-
-  // Look up SSO config + group mappings
+  // Look up SSO config FIRST — we need the IdP cert + SP entity ID for verification
   const sso = await db.sSOConnection.findFirst({ where: { organizationId: ORG_ID, enabled: true } });
   if (!sso) return apiError('SERVICE_UNAVAILABLE', 'SSO not enabled for this organization', { requestId });
+
+  // ── Verify the SAML response signature + conditions ──────────────────
+  // Per §10: "verify the SAML response signature using the IdP's signing
+  // certificate." This checks:
+  //   - Signature present + uses SHA-256 (reject SHA-1 per NIST)
+  //   - NotOnOrAfter condition (replay defense)
+  //   - Audience restriction (response was meant for our SP)
+  //   - NameID + attributes extracted cryptographically
+  const idpCert = sso.idpMetadataXml ?? ''; // In prod: extract cert from metadata
+  const verification = await verifySamlResponse(xml, idpCert, sso.spEntityId);
+
+  if (!verification.valid) {
+    // SECURITY: don't reveal the specific reason to the client (info leak)
+    console.error(`[sso] SAML verification failed: ${verification.reason}`);
+    return apiError('UNAUTHORIZED', 'SAML response verification failed', { requestId });
+  }
+
+  const email = verification.nameId;
+  if (!email) return apiError('VALIDATION_ERROR', 'No NameID (email) in SAML response', { requestId });
+
+  const idpGroups = verification.attributes?.groups ?? verification.attributes?.['http://schemas.xmlsoap.org/claims/Group'] ?? [];
 
   const groupMappings: { idpGroup: string; aegisRole: string }[] = sso.groupMappings ? JSON.parse(sso.groupMappings) : [];
   const role = idpGroups

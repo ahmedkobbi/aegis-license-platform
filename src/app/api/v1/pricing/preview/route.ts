@@ -1,5 +1,6 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/pricing/preview
@@ -9,6 +10,9 @@ import { db } from '@/lib/db';
  * Per §8.4: "Cost preview before checkout — never surprise the customer."
  */
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const body = await request.json().catch(() => null);
   if (!body) return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });

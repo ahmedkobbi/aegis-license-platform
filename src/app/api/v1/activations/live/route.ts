@@ -1,12 +1,16 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/activations/live
  * Per §8.5: Real-time co-activation map — live activations as they happen.
  * Returns recent activations (last 5 minutes) with geo data for the live map.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const fiveMinAgo = new Date(Date.now() - 5 * 60_000);
 

@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET/POST /api/v1/cert-pins
@@ -22,7 +23,7 @@ const CreateSchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   const requestId = generateRequestId();
   const pins = await db.certificatePin.findMany({
     where: { organizationId: ORG_ID },
@@ -32,6 +33,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   let body: unknown;
   try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }

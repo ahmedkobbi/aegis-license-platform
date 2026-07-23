@@ -1,6 +1,7 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { z } from 'zod';
+import { requireAuth } from '@/lib/session';
 
 /**
  * PATCH /api/v1/customers/[customerId]/locale
@@ -16,6 +17,9 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ customerId: string }> },
 ) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const { customerId } = await params;
   let body: unknown;

@@ -1,6 +1,7 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/coupons/redeem
@@ -17,6 +18,9 @@ import { db } from '@/lib/db';
 const ORG_ID = 'org_aegis_demo';
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const idempKey = request.headers.get('idempotency-key');
 

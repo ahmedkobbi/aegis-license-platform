@@ -1,7 +1,7 @@
 import { apiError, apiSuccess, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 /**
  * SCIM 2.0 User Provisioning endpoints.
@@ -28,11 +28,15 @@ async function validateScimToken(request: Request): Promise<boolean> {
   const sso = await db.sSOConnection.findFirst({ where: { organizationId: ORG_ID, scimEnabled: true } });
   if (!sso?.scimBearerTokenHash) return false;
   const providedHash = createHash('sha256').update(token).digest('hex');
-  // Constant-time comparison
+  // Constant-time comparison via crypto.timingSafeEqual
   const a = Buffer.from(providedHash, 'hex');
   const b = Buffer.from(sso.scimBearerTokenHash, 'hex');
-  if (a.length !== b.length) return false;
-  return a.equals(b); // Node's Buffer.equals is constant-time
+  if (a.length !== b.length) {
+    // Still compare to avoid timing leak on length mismatch
+    a.compare(b);
+    return false;
+  }
+  return timingSafeEqual(a, b);
 }
 
 function scimError(status: number, detail: string, requestId: string) {

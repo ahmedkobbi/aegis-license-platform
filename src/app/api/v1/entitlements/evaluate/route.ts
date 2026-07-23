@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { evaluateAllEntitlements, evaluateEntitlement } from '@/lib/entitlements';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/entitlements/evaluate?licenseId=X&customerId=Y
@@ -15,6 +16,9 @@ import { db } from '@/lib/db';
  * For metered flags, the response includes current usage + limit + state.
  */
 export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const url = new URL(request.url);
   const licenseId = url.searchParams.get('licenseId');

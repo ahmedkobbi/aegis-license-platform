@@ -1,6 +1,7 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 import { z } from 'zod';
 
 /**
@@ -20,17 +21,25 @@ const LANGUAGES = ['typescript', 'python', 'go', 'rust', 'java', 'csharp'] as co
 const Schema = z.object({
   language: z.enum(LANGUAGES),
   version: z.string().regex(/^\d+\.\d+\.\d+$/).default('3.4.1'),
-  config: z.record(z.string(), z.unknown()).default({}),
+  config: z.object({
+    endpoints: z.array(z.string().regex(/^\/v1\/[a-z0-9/_-]+$/i)).max(20).default(['/v1/activate', '/v1/heartbeat', '/v1/validate', '/v1/deactivate']),
+    scopes: z.array(z.string().regex(/^[a-z:_]+$/i)).max(20).default(['licenses:read']),
+    packageName: z.string().regex(/^[a-z][a-z0-9_]*$/i).max(64).optional(),
+    sdkName: z.string().regex(/^[A-Z][a-zA-Z0-9]*$/).max(64).optional(),
+  }).strict().optional(),
 });
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   let body: unknown;
   try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }
   const parsed = Schema.safeParse(body);
   if (!parsed.success) return apiValidationError(parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })), requestId);
 
-  const code = generateSdk(parsed.data.language, parsed.data.version, parsed.data.config);
+  const code = generateSdk(parsed.data.language, parsed.data.version, parsed.data.config ?? {});
 
   const build = await db.sdkBuild.create({
     data: {

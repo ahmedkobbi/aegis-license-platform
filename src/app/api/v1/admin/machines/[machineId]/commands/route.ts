@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/admin/machines/:machineId/commands
@@ -25,6 +26,9 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ machineId: string }> },
 ) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
   const { machineId } = await params;

@@ -1,4 +1,5 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/stripe/portal
@@ -12,6 +13,9 @@ import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
  *   - View billing history + download invoices
  */
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   let body: unknown;
   try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }

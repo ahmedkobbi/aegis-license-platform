@@ -3,6 +3,7 @@ import { apiSuccess, apiError, apiValidationError, rateLimitResponse, generateRe
 import { checkRateLimit, getRateLimitConfig, getClientIp, getIdempotentResponse, storeIdempotentResponse } from '@/lib/api-middleware';
 import { flagByKey } from '@/lib/entitlements';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/usage/report
@@ -32,6 +33,9 @@ const ReportSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
 

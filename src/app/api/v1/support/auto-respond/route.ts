@@ -1,12 +1,16 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { generateAutoResponse } from '@/lib/enterprise-features';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/support/auto-respond
  * #12: AI Support Auto-Responder — classifies + auto-responds to tickets.
  */
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const body = await request.json().catch(() => ({}));
   const ticketId = (body as { ticketId?: string }).ticketId;

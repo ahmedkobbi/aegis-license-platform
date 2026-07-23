@@ -1,6 +1,7 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { z } from 'zod';
+import { requireAuth } from '@/lib/session';
 
 /** GET/POST /api/v1/products — list + create products */
 const CreateSchema = z.object({
@@ -11,6 +12,9 @@ const CreateSchema = z.object({
 const ORG_ID = 'org_aegis_demo';
 
 export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const url = new URL(request.url);
   const page = parseInt(url.searchParams.get('page') ?? '1', 10);
@@ -34,6 +38,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   let body: unknown;
   try {

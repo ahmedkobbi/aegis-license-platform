@@ -1,6 +1,8 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { isIpInCidr } from '@/lib/cidr';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/ztna/sessions
@@ -20,6 +22,9 @@ import { db } from '@/lib/db';
 const ORG_ID = 'org_aegis_demo';
 
 export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const url = new URL(request.url);
   const userId = url.searchParams.get('userId') ?? 'usr_owner_001';
@@ -33,6 +38,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
 
   const body = await request.json().catch(() => ({}));
@@ -42,14 +50,19 @@ export async function POST(request: Request) {
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '127.0.0.1';
   const userAgent = request.headers.get('user-agent') ?? '';
 
-  // 1. IP allowlist check
+  // 1. IP allowlist check — proper CIDR matching
   const allowlist = await db.ipAllowlistEntry.findMany({ where: { organizationId: ORG_ID } });
-  const ipTrusted = allowlist.some((entry) => {
-    // Simplified CIDR match — production would use a proper CIDR library.
-    if (entry.cidr === '0.0.0.0/0') return false;
-    if (entry.cidr.endsWith('/0')) return false;
-    return entry.trusted; // For demo, trust any non-catch-all entry.
-  }) || ip === '127.0.0.1';
+  let ipTrusted = false;
+  let matchedCidr: string | null = null;
+  for (const entry of allowlist) {
+    // Catch-all (0.0.0.0/0) is never trusted — it's the "logged only, MFA required" fallback
+    if (entry.cidr === '0.0.0.0/0' || entry.cidr.endsWith('/0')) continue;
+    if (isIpInCidr(ip, entry.cidr) && entry.trusted) {
+      ipTrusted = true;
+      matchedCidr = entry.cidr;
+      break;
+    }
+  }
 
   // 2. Device posture check
   let deviceTrusted = false;

@@ -1,6 +1,7 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { z } from 'zod';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET/POST /api/v1/tamper-rules
@@ -21,7 +22,7 @@ const UpdateSchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   const requestId = generateRequestId();
   const rules = await db.tamperRule.findMany({
     where: { organizationId: ORG_ID },
@@ -31,6 +32,9 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   let body: unknown;
   try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }

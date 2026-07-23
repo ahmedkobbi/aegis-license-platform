@@ -1,6 +1,7 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/nlq/query
@@ -55,6 +56,9 @@ const INTENT_PATTERNS: { intent: string; patterns: RegExp[]; api: (m: RegExpMatc
 const DESTRUCTIVE_PATTERN = /\b(delete|drop|truncate|update|insert|modify|remove|wipe)\b/i;
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const body = await request.json().catch(() => null);
   if (!body) return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });

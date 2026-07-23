@@ -1,6 +1,7 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/audit/verify
@@ -10,7 +11,10 @@ import { db } from '@/lib/db';
  * This endpoint walks the entire chain (ordered by createdAt) and reports any
  * row whose stored hash doesn't match a recomputed hash.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
 
   const logs = await db.auditLog.findMany({

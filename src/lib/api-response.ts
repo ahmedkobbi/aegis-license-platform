@@ -59,21 +59,37 @@ const ERROR_CODE_HTTP_STATUS: Record<string, number> = {
 /**
  * Security headers applied to every API response.
  * Per §10: "helmet middleware, strict CSP, explicit CORS allow-list."
- * These are the API-level equivalents of helmet's defaults.
+ *
+ * SECURITY:
+ *   - X-Content-Type-Options: nosniff — prevents MIME-type confusion
+ *   - X-Frame-Options: DENY — clickjacking defense
+ *   - Referrer-Policy: strict-origin-when-cross-origin — limit referrer leakage
+ *   - Permissions-Policy — lock down powerful APIs
+ *   - HSTS — only set on HTTPS (sending on HTTP is ignored + can be a downgrade vector)
+ *   - Cache-Control: no-store — API responses are never cached
+ *
+ * NOTE: X-XSS-Protection is intentionally NOT set — it's deprecated (OWASP 2023)
+ * and can introduce vulnerabilities in old browsers. Use CSP instead.
+ *
+ * CSP is set in next.config.ts for HTML pages; API responses don't need it.
  */
-const SECURITY_HEADERS: Record<string, string> = {
+const STATIC_SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
-  'X-XSS-Protection': '1; mode=block',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
   'Cache-Control': 'no-store, no-cache, must-revalidate',
 };
 
 function applySecurityHeaders(response: NextResponse): NextResponse {
-  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+  for (const [key, value] of Object.entries(STATIC_SECURITY_HEADERS)) {
     response.headers.set(key, value);
+  }
+  // HSTS only on HTTPS — sending it on HTTP is ignored by browsers and
+  // can be stripped by MITM to enable downgrade attacks.
+  const url = response.url ?? '';
+  if (url.startsWith('https://') || process.env.NODE_ENV === 'production') {
+    response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   }
   return response;
 }

@@ -3,6 +3,7 @@ import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { validateFetchUrl } from '@/lib/security';
 import { z } from 'zod';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/sso — get the org's SSO connection
@@ -34,6 +35,9 @@ const UpsertSchema = z.object({
 });
 
 export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
   const rl = checkRateLimit(`rl:sso-config:${ip}`, { limit: 20, windowMs: 60000 });

@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 /**
  * SCIM 2.0 User Provisioning — single-user operations.
@@ -22,8 +22,11 @@ async function validateScimToken(request: Request): Promise<boolean> {
   const providedHash = createHash('sha256').update(token).digest('hex');
   const a = Buffer.from(providedHash, 'hex');
   const b = Buffer.from(sso.scimBearerTokenHash, 'hex');
-  if (a.length !== b.length) return false;
-  return a.equals(b);
+  if (a.length !== b.length) {
+    a.compare(b);
+    return false;
+  }
+  return timingSafeEqual(a, b);
 }
 
 function scimError(status: number, detail: string, requestId: string) {

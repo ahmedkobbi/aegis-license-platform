@@ -1,5 +1,6 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { z } from 'zod';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/licenses/commands/[commandId]/ack
@@ -15,6 +16,9 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ commandId: string }> }
 ) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const { commandId } = await params;
   let body: unknown;

@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { getIdempotentResponse, storeIdempotentResponse } from '@/lib/api-middleware';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { z } from 'zod';
+import { requireAuth } from '@/lib/session';
 
 /**
  * POST /api/v1/licenses/bulk-issue
@@ -22,6 +23,9 @@ const RowSchema = z.object({
 const Schema = z.object({ licenses: z.array(RowSchema).min(1).max(500) });
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
 

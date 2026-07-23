@@ -1,11 +1,15 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/wallet/transactions
  * Returns all wallet transactions, paginated + enriched with customer info.
  */
 export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const url = new URL(request.url);
   const page = parseInt(url.searchParams.get('page') ?? '1', 10);

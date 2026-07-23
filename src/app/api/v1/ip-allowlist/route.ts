@@ -1,6 +1,7 @@
 import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { z } from 'zod';
+import { requireAuth } from '@/lib/session';
 
 const ORG_ID = 'org_aegis_demo';
 
@@ -12,7 +13,7 @@ const CreateSchema = z.object({
   trusted: z.boolean().default(false),
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   const requestId = generateRequestId();
   const entries = await db.ipAllowlistEntry.findMany({
     where: { organizationId: ORG_ID },
@@ -22,6 +23,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   let body: unknown;
   try { body = await request.json(); } catch { return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId }); }
@@ -59,6 +63,9 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const auth = await requireAuth(request);
+  if (!auth.ok) return auth.response!;
+
   const requestId = generateRequestId();
   const url = new URL(request.url);
   const id = url.searchParams.get('id');
