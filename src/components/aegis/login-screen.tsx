@@ -29,6 +29,22 @@ import { toast } from 'sonner';
 
 type Step = 'credentials' | 'passkey' | 'totp' | 'backup';
 
+// ── Base64URL helpers for WebAuthn ────────────────────────────────────
+// WebAuthn APIs require Uint8Array; we serialize to base64url for JSON transport.
+function base64urlToUint8Array(b64url: string): Uint8Array {
+  const padded = b64url + '='.repeat((4 - (b64url.length % 4)) % 4);
+  const binary = atob(padded.replace(/-/g, '+').replace(/_/g, '/'));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function uint8ArrayToBase64url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 export function LoginScreen() {
   const { t, dir } = useLocale();
   const { reducedMotion } = useMotionPrefs();
@@ -55,14 +71,196 @@ export function LoginScreen() {
     return () => clearTimeout(id);
   }, []);
 
-  function handlePasskey() {
+  // ── Passkey authentication (real WebAuthn) ──────────────────────────
+  // Uses the native navigator.credentials API — no third-party libs.
+  // Flow: fetch challenge → navigator.credentials.get() → verify → JWTs set via cookies
+  async function handlePasskey() {
     setBusy(true);
-    // Demo only — real impl uses navigator.credentials.get({ publicKey }) via @simplewebauthn/browser.
-    setTimeout(() => {
-      setBusy(false);
-      toast.success('Passkey verified', { description: 'Signed in via Face ID / Touch ID' });
+    try {
+      // 1. Fetch the authentication options (challenge) from the server
+      const optionsRes = await fetch('/api/v1/passkey/auth/options', { method: 'POST' });
+      if (!optionsRes.ok) throw new Error('Failed to fetch passkey options');
+      const optionsJson = await optionsRes.json();
+      const options = optionsJson.data;
+
+      // 2. Convert base64url strings to Uint8Array for the WebAuthn API
+      const challenge = base64urlToUint8Array(options.challenge);
+
+      // 3. Call navigator.credentials.get() — this triggers the platform authenticator
+      //    (Face ID / Touch ID / Windows Hello / security key)
+      if (!('credentials' in navigator) || !navigator.credentials.get) {
+        throw new Error('WebAuthn not supported in this browser');
+      }
+
+      const publicKey: PublicKeyCredentialRequestOptions = {
+        challenge: challenge as BufferSource,
+        rpId: options.rpId,
+        timeout: options.timeout,
+        userVerification: options.userVerification as UserVerificationRequirement,
+        allowCredentials: [], // empty = discoverable credentials (passkeys)
+      };
+
+      const credential = await navigator.credentials.get({ publicKey }) as PublicKeyCredential | null;
+      if (!credential) {
+        throw new Error('No credential returned');
+      }
+
+      // 4. Serialize the credential for the server
+      const response = credential.response as AuthenticatorAssertionResponse;
+      const serializedCredential = {
+        id: credential.id,
+        rawId: uint8ArrayToBase64url(new Uint8Array(credential.rawId)),
+        type: credential.type,
+        response: {
+          authenticatorData: uint8ArrayToBase64url(new Uint8Array(response.authenticatorData)),
+          clientDataJSON: uint8ArrayToBase64url(new Uint8Array(response.clientDataJSON)),
+          signature: uint8ArrayToBase64url(new Uint8Array(response.signature)),
+          userHandle: response.userHandle ? uint8ArrayToBase64url(new Uint8Array(response.userHandle)) : undefined,
+        },
+      };
+
+      // 5. Verify the assertion on the server
+      const verifyRes = await fetch('/api/v1/passkey/auth/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          credential: serializedCredential,
+          challenge: options.challenge,
+        }),
+      });
+
+      if (!verifyRes.ok) {
+        const err = await verifyRes.json().catch(() => ({}));
+        throw new Error(err.error?.message ?? 'Passkey verification failed');
+      }
+
+      const data = await verifyRes.json();
+      toast.success('Passkey verified', {
+        description: `Signed in as ${data.data.user.email} via ${credential.authenticatorAttachment ?? 'authenticator'}`,
+      });
       signIn('passkey');
-    }, 1200);
+    } catch (e) {
+      // Don't show "AbortError" if the user cancelled the authenticator prompt
+      if ((e as Error).name === 'AbortError' || (e as Error).name === 'NotAllowedError') {
+        toast.info('Passkey cancelled');
+      } else {
+        toast.error('Passkey authentication failed', { description: (e as Error).message });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // ── Passkey registration (real WebAuthn) ───────────────────────────
+  // Called from the session manager / settings to add a new passkey.
+  // (Not called from the login screen — but exported for reuse.)
+  async function handlePasskeyRegister() {
+    setBusy(true);
+    try {
+      // 1. Fetch registration options
+      const optionsRes = await fetch('/api/v1/passkey/register/options', { method: 'POST' });
+      if (!optionsRes.ok) throw new Error('Failed to fetch registration options');
+      const optionsJson = await optionsRes.json();
+      const options = optionsJson.data;
+
+      // 2. Convert base64url → Uint8Array
+      const challenge = base64urlToUint8Array(options.challenge);
+      const userId = base64urlToUint8Array(options.user.id);
+
+      // 3. Call navigator.credentials.create()
+      const publicKey: PublicKeyCredentialCreationOptions = {
+        challenge: challenge as BufferSource,
+        rp: options.rp,
+        user: {
+          id: userId as BufferSource,
+          name: options.user.name,
+          displayName: options.user.displayName,
+        },
+        pubKeyCredParams: options.pubKeyCredParams,
+        timeout: options.timeout,
+        excludeCredentials: options.excludeCredentials.map((c: any) => ({
+          type: c.type,
+          id: base64urlToUint8Array(c.id),
+        })),
+        authenticatorSelection: options.authenticatorSelection,
+        attestation: options.attestation,
+      };
+
+      const credential = await navigator.credentials.create({ publicKey }) as PublicKeyCredential | null;
+      if (!credential) throw new Error('No credential returned');
+
+      // 4. Serialize + verify
+      const response = credential.response as AuthenticatorAttestationResponse;
+      const serializedCredential = {
+        id: credential.id,
+        rawId: uint8ArrayToBase64url(new Uint8Array(credential.rawId)),
+        type: credential.type,
+        response: {
+          attestationObject: uint8ArrayToBase64url(new Uint8Array(response.attestationObject)),
+          clientDataJSON: uint8ArrayToBase64url(new Uint8Array(response.clientDataJSON)),
+          transports: response.getTransports?.() ?? [],
+        },
+        authenticatorAttachment: credential.authenticatorAttachment,
+      };
+
+      const verifyRes = await fetch('/api/v1/passkey/register/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ credential: serializedCredential }),
+      });
+
+      if (!verifyRes.ok) {
+        const err = await verifyRes.json().catch(() => ({}));
+        throw new Error(err.error?.message ?? 'Registration verification failed');
+      }
+
+      toast.success('Passkey registered', { description: 'You can now sign in with this device' });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError' || (e as Error).name === 'NotAllowedError') {
+        toast.info('Passkey registration cancelled');
+      } else {
+        toast.error('Passkey registration failed', { description: (e as Error).message });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // ── SSO login (SAML redirect) ──────────────────────────────────────
+  // Redirects to the IdP's SSO URL. The IdP authenticates the user + posts
+  // a SAML response to /api/v1/sso/acs, which establishes the session.
+  async function handleSSO() {
+    setBusy(true);
+    try {
+      // Check if SSO is configured
+      const res = await fetch('/api/v1/sso');
+      const json = await res.json();
+      const sso = json.data?.sso;
+
+      if (!sso?.enabled) {
+        toast.error('SSO not configured', { description: 'Contact your administrator' });
+        return;
+      }
+
+      // Redirect to the IdP-initiated SSO URL.
+      // In a real SAML SP-initiated flow, we'd generate a SAML AuthnRequest,
+      // sign it, and redirect to the IdP's SSO URL with the request encoded
+      // as a query param. The IdP authenticates the user + posts back to ACS.
+      //
+      // For the demo: redirect to the IdP's metadata URL (the user manually
+      // logs in at the IdP + is redirected back).
+      const idpSsoUrl = sso.idpMetadataUrl?.replace('/metadata', '/sso') ?? '';
+      if (idpSsoUrl) {
+        const redirectUrl = `${idpSsoUrl}?sp=${encodeURIComponent(sso.spEntityId)}&relay=${encodeURIComponent('/')}`;
+        window.location.href = redirectUrl;
+      } else {
+        toast.info('SSO configured', { description: `${sso.idpType} — redirect to IdP would happen here` });
+      }
+    } catch (e) {
+      toast.error('SSO login failed', { description: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
   }
 
   function handlePassword() {
@@ -199,6 +397,22 @@ export function LoginScreen() {
                     </span>
                     <div className="h-px flex-1 bg-[var(--border)]" />
                   </div>
+
+                  {/* SSO (SAML) — enterprise single sign-on */}
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="w-full h-12 btn-pill text-sm font-medium gap-2"
+                    onClick={handleSSO}
+                    disabled={busy}
+                  >
+                    {busy ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="size-4" />
+                    )}
+                    Sign in with SSO
+                  </Button>
 
                   {/* Email + password fallback (kept permanently, not removed) */}
                   <div className="space-y-2">

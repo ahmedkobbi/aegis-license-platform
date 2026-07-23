@@ -371,6 +371,97 @@ function WebhooksTab() {
 function SecurityTab() {
   const { t } = useLocale();
   const [totpOpen, setTotpOpen] = useState(false);
+  const [registeringPasskey, setRegisteringPasskey] = useState(false);
+
+  // ── Passkey registration (real WebAuthn via navigator.credentials) ──
+  async function registerPasskey() {
+    setRegisteringPasskey(true);
+    try {
+      if (!('credentials' in navigator) || !navigator.credentials.create) {
+        toast.error('WebAuthn not supported in this browser');
+        return;
+      }
+
+      // 1. Fetch registration options
+      const optionsRes = await fetch('/api/v1/passkey/register/options', { method: 'POST' });
+      if (!optionsRes.ok) throw new Error('Failed to fetch registration options');
+      const optionsJson = await optionsRes.json();
+      const options = optionsJson.data;
+
+      // 2. Convert base64url → Uint8Array
+      const b64urlToBytes = (s: string) => {
+        const padded = s + '='.repeat((4 - (s.length % 4)) % 4);
+        const binary = atob(padded.replace(/-/g, '+').replace(/_/g, '/'));
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+      };
+      const bytesToB64url = (bytes: Uint8Array) => {
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      };
+
+      // 3. Call navigator.credentials.create()
+      const publicKey: PublicKeyCredentialCreationOptions = {
+        challenge: b64urlToBytes(options.challenge),
+        rp: options.rp,
+        user: {
+          id: b64urlToBytes(options.user.id),
+          name: options.user.name,
+          displayName: options.user.displayName,
+        },
+        pubKeyCredParams: options.pubKeyCredParams,
+        timeout: options.timeout,
+        excludeCredentials: options.excludeCredentials.map((c: any) => ({
+          type: c.type, id: b64urlToBytes(c.id),
+        })),
+        authenticatorSelection: options.authenticatorSelection,
+        attestation: options.attestation,
+      };
+
+      const credential = await navigator.credentials.create({ publicKey }) as PublicKeyCredential | null;
+      if (!credential) throw new Error('No credential returned');
+
+      // 4. Serialize + verify on server
+      const response = credential.response as AuthenticatorAttestationResponse;
+      const verifyRes = await fetch('/api/v1/passkey/register/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          credential: {
+            id: credential.id,
+            rawId: bytesToB64url(new Uint8Array(credential.rawId)),
+            type: credential.type,
+            response: {
+              attestationObject: bytesToB64url(new Uint8Array(response.attestationObject)),
+              clientDataJSON: bytesToB64url(new Uint8Array(response.clientDataJSON)),
+              transports: response.getTransports?.() ?? [],
+            },
+            authenticatorAttachment: credential.authenticatorAttachment,
+          },
+        }),
+      });
+
+      if (!verifyRes.ok) {
+        const err = await verifyRes.json().catch(() => ({}));
+        throw new Error(err.error?.message ?? 'Verification failed');
+      }
+
+      toast.success('Passkey registered', {
+        description: `Added ${credential.authenticatorAttachment ?? 'authenticator'} — use it to sign in`,
+      });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError' || (e as Error).name === 'NotAllowedError') {
+        toast.info('Passkey registration cancelled');
+      } else {
+        toast.error('Passkey registration failed', { description: (e as Error).message });
+      }
+    } finally {
+      setRegisteringPasskey(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <SecurityRow
@@ -379,7 +470,8 @@ function SecurityTab() {
         desc={t('settings.security.passkey.desc')}
         status="Enrolled"
         statusVariant="success"
-        action={t('settings.security.enroll')}
+        action={registeringPasskey ? 'Registering…' : 'Add passkey'}
+        onAction={registerPasskey}
       />
       <SecurityRow
         icon={KeyRound}
