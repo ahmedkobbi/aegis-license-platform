@@ -32,18 +32,8 @@ import { useMotionPrefs } from './motion-provider';
 import { useTheme } from 'next-themes';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  customers,
-  licenses,
-  machines,
-  walletTransactions,
-  products,
-  policies,
-  supportTickets,
-  type License,
-  type Machine,
-  type WalletTransaction,
-} from '@/lib/mock-data';
+import { useCustomers, useLicenses, useMachines, usePolicies, useProducts, useSupportTickets, useWalletTransactions } from '@/lib/hooks';
+import { type License, type Machine, type WalletTransaction } from '@/lib/mock-data';;
 import { LicenseStatusBadge, MachineLockBadge, TransactionStatusBadge } from './status-badges';
 import { AegisMark } from './aegis-mark';
 import { Button } from '@/components/ui/button';
@@ -80,6 +70,21 @@ import { cn } from '@/lib/utils';
 type PortalTab = 'licenses' | 'machines' | 'wallet' | 'invoices' | 'support' | 'settings';
 
 export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string }) {
+
+  const { data: customersData } = useCustomers();
+  const customers = customersData?.items ?? [];
+  const { data: licensesData } = useLicenses();
+  const licenses = licensesData?.items ?? [];
+  const { data: machinesData } = useMachines();
+  const machines = machinesData?.items ?? [];
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
+  const { data: ticketsData } = useSupportTickets();
+  const supportTickets = ticketsData?.items ?? [];
+  const { data: txnData } = useWalletTransactions();
+  const walletTransactions = txnData?.items ?? [];
   const { t, locale, dir } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const { theme, setTheme } = useTheme();
@@ -339,6 +344,12 @@ function PortalLicenseCard({
 }) {
   const { reducedMotion } = useMotionPrefs();
   const [copied, setCopied] = useState(false);
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+  const { data: machinesData } = useMachines();
+  const machines = machinesData?.items ?? [];
   const product = products.find((p) => p.id === license.productId);
   const policy = policies.find((p) => p.id === license.policyId);
   const machineCount = machines.filter((m) => m.licenseId === license.id).length;
@@ -487,6 +498,8 @@ function PortalSupportTab({ customerId, customerName }: { customerId: string; cu
   const [priority, setPriority] = useState<'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'>('NORMAL');
   const [body, setBody] = useState('');
   void customerName;
+  const { data: ticketsData } = useSupportTickets();
+  const supportTickets = ticketsData?.items ?? [];
 
   // Get this customer's existing tickets
   const customerTickets = supportTickets.filter((t) => t.customerId === customerId);

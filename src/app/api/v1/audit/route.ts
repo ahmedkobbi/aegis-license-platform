@@ -1,11 +1,24 @@
-import { apiSuccess, generateRequestId } from '@/lib/api-response';
+import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
+import { z } from 'zod';
 
 /**
  * GET /api/v1/audit
  * Per §8.5: "Audit log viewer with filtering by actor/action/date."
  * Returns audit log entries, paginated + filtered.
+ *
+ * POST /api/v1/audit
+ * Create an audit log entry (append-only, immutable). Used by client-side
+ * actions like impersonation start/end that need to be audit-logged.
  */
+
+const CreateSchema = z.object({
+  action: z.string().min(1).max(200),
+  targetType: z.string().min(1).max(100),
+  targetId: z.string().min(1).max(200),
+  targetLabel: z.string().optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
 export async function GET(request: Request) {
   const requestId = generateRequestId();
   const url = new URL(request.url);
@@ -59,5 +72,39 @@ export async function GET(request: Request) {
   return apiSuccess(
     { logs },
     { requestId, total, page, pageSize: limit },
+  );
+}
+
+export async function POST(request: Request) {
+  const requestId = generateRequestId();
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return apiError('VALIDATION_ERROR', 'Invalid JSON', { requestId });
+  }
+  const parsed = CreateSchema.safeParse(body);
+  if (!parsed.success) {
+    return apiError('VALIDATION_ERROR', 'Validation failed', { requestId, details: { issues: parsed.error.issues } });
+  }
+
+  const log = await db.auditLog.create({
+    data: {
+      organizationId: 'org_aegis_demo',
+      actorId: 'usr_owner_001',
+      actorName: 'Avery Chen',
+      action: parsed.data.action,
+      targetType: parsed.data.targetType,
+      targetId: parsed.data.targetId,
+      targetLabel: parsed.data.targetLabel ?? null,
+      ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+      metadata: parsed.data.metadata ? JSON.stringify(parsed.data.metadata) : null,
+    },
+  });
+
+  return apiSuccess(
+    { ...log, actor: log.actorName, metadata: log.metadata ? JSON.parse(log.metadata) : null },
+    { requestId },
+    201,
   );
 }

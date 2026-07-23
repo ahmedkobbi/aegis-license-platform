@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus,
@@ -19,11 +19,8 @@ import {
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useAppStore } from '@/stores/app-store';
+import { useLicenses, usePolicies, useIssueLicense } from '@/lib/hooks';
 import {
-  licenses,
-  customers,
-  products,
-  policies,
   type License,
   type LicenseStatus,
 } from '@/lib/mock-data';
@@ -82,6 +79,21 @@ export function LicensesView() {
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
+  // Server-side filtering + pagination via TanStack Query.
+  const { data, isLoading } = useLicenses({
+    status: statusFilter,
+    policy: policyFilter,
+    q: query,
+    page: page + 1,
+    limit: PAGE_SIZE,
+  });
+  const { data: policiesData } = usePolicies();
+  const policiesList = policiesData?.items ?? [];
+  const issueLicense = useIssueLicense();
+
+  const filtered = data?.items ?? [];
+  const total = data?.meta?.total ?? 0;
+
   const bulkActions = useLicenseBulkActions((action, ids) => {
     console.log(`bulk ${action} on`, ids);
   });
@@ -101,23 +113,10 @@ export function LicensesView() {
     setSelectedIds(new Set());
   }
 
-  const filtered = useMemo(() => {
-    return licenses.filter((l) => {
-      if (statusFilter !== 'ALL' && l.status !== statusFilter) return false;
-      if (policyFilter !== 'ALL' && l.policyId !== policyFilter) return false;
-      if (query) {
-        const customer = customers.find((c) => c.id === l.customerId);
-        const product = products.find((p) => p.id === l.productId);
-        const haystack = `${l.key} ${customer?.email ?? ''} ${customer?.name ?? ''} ${product?.name ?? ''}`.toLowerCase();
-        if (!haystack.includes(query.toLowerCase())) return false;
-      }
-      return true;
-    });
-  }, [query, statusFilter, policyFilter]);
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const filteredCount = total;
+  const pageCount = Math.max(1, Math.ceil(filteredCount / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
-  const pageItems = filtered.slice(currentPage * PAGE_SIZE, currentPage * PAGE_SIZE + PAGE_SIZE);
+  const pageItems = filtered;
 
   function openDetail(licenseId: string) {
     selectLicense(licenseId);
@@ -125,7 +124,7 @@ export function LicensesView() {
   }
 
   function handleExport() {
-    toast.success('Exported', { description: `${filtered.length} licenses → licenses-export.csv` });
+    toast.success('Exported', { description: `${total} licenses → licenses-export.csv` });
   }
 
   return (
@@ -164,7 +163,7 @@ export function LicensesView() {
           </SelectTrigger>
           <SelectContent className="rounded-2xl">
             <SelectItem value="ALL">{t('common.all')}</SelectItem>
-            {policies.map((p) => (
+            {policiesList.map((p) => (
               <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
             ))}
           </SelectContent>
@@ -212,8 +211,8 @@ export function LicensesView() {
             <tbody>
               <AnimatePresence>
                 {pageItems.map((license, i) => {
-                  const customer = customers.find((c) => c.id === license.customerId);
-                  const product = products.find((p) => p.id === license.productId);
+                  const customer = license.customer;
+                  const product = license.productName;
                   return (
                     <motion.tr
                       key={license.id}
@@ -249,7 +248,7 @@ export function LicensesView() {
                         </div>
                       </td>
                       <td className="px-4 py-3 hidden md:table-cell">
-                        <Badge variant="outline" className="rounded-full font-normal">{product?.name}</Badge>
+                        <Badge variant="outline" className="rounded-full font-normal">{product}</Badge>
                       </td>
                       <td className="px-4 py-3">
                         <LicenseStatusBadge status={license.status} />

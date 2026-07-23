@@ -37,6 +37,12 @@ model Organization {
   customers    Customer[]
   apiKeys      ApiKey[]
   webhooks     WebhookEndpoint[]
+  ssoConnections    SSOConnection[]
+  coupons           Coupon[]
+  certificatePins   CertificatePin[]
+  tamperRules       TamperRule[]
+  ipAllowlist       IpAllowlistEntry[]
+  sdkBuilds         SdkBuild[]
 }
 
 model User {
@@ -52,6 +58,9 @@ model User {
   locale         String   @default("en")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  devicePostures DevicePosture[]
+  ztnaSessions   ZtnaSession[]
+  nlqQueries     NlqQuery[]
 
   @@index([organizationId])
 }
@@ -126,6 +135,7 @@ model Policy {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   licenses        License[]
+  pricingModel    PricingModel?
 
   @@index([productId])
 }
@@ -152,6 +162,7 @@ model Customer {
   transactions     WalletTransaction[]
   subscriptions    Subscription[]
   supportTickets   SupportTicket[]
+  couponRedemptions CouponRedemption[]
 
   @@unique([organizationId, email])
   @@index([organizationId])
@@ -431,3 +442,294 @@ model DeadLetterEntry {
   @@index([endpointId])
   @@index([createdAt])
 }
+
+// ---------------------------------------------------------------------------
+// #1 SAML SSO + SCIM Provisioning (per §8.1 enterprise)
+// ---------------------------------------------------------------------------
+
+model SSOConnection {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id])
+  enabled               Boolean  @default(false)
+  idpType               String   @default("okta") // okta | azure-ad | google | onelogin | custom
+  idpMetadataUrl        String?
+  idpMetadataXml        String?  // cached federation metadata
+  idpEntityId           String?
+  spEntityId            String
+  acsUrl                String
+  certificateFingerprint String?
+  scimEnabled           Boolean  @default(false)
+  scimEndpoint          String?
+  scimBearerTokenHash   String?  // SHA-256 hash of the SCIM bearer token
+  scimBearerTokenPrefix String?
+  jitProvisioning       Boolean  @default(true)
+  groupMappings         String   @default("[]") // JSON: [{ idpGroup, aegisRole }]
+  lastSyncAt            DateTime?
+  provisionedUsers      Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+model SCIMUserMapping {
+  id            String   @id @default(cuid())
+  organizationId String
+  externalId    String   // IDP's user ID
+  userId        String?  // Aegis user ID (null until JIT-provisioned)
+  email         String
+  displayName   String?
+  active        Boolean  @default(true)
+  idpGroups     String   @default("[]") // JSON array of group IDs
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([organizationId, externalId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// #7 Usage-Based Pricing + #8 Coupons (per §8.4)
+// ---------------------------------------------------------------------------
+
+model PricingModel {
+  id              String   @id @default(cuid())
+  policyId        String   @unique
+  policy          Policy   @relation(fields: [policyId], references: [id])
+  modelType       String   @default("flat") // flat | tiered | stair_step | overage | package
+  basePriceCents  Int      @default(0)
+  currency        String   @default("USD")
+  tiers           String   @default("[]") // JSON: [{ upTo, priceCents, label }]
+  overagePriceCents Int?
+  includedQuantity Int?
+  meteredFeature  String?  // which FeatureFlag key this charges for
+  trialDays       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Coupon {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  code            String   @unique
+  description     String?
+  discountType    String   // percent | fixed | trial_extension | feature_unlock
+  discountValue   Int      // percent (0-100) or cents (for fixed)
+  currency        String   @default("USD")
+  applicablePolicyIds String @default("[]") // JSON array; empty = all
+  maxRedemptions  Int?
+  maxRedemptionsPerCustomer Int @default(1)
+  redemptionsCount Int     @default(0)
+  stackedWith     String   @default("[]") // JSON array of coupon IDs that can stack
+  startsAt        DateTime?
+  endsAt          DateTime?
+  newCustomersOnly Boolean @default(false)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  redemptions     CouponRedemption[]
+
+  @@index([organizationId])
+  @@index([code])
+}
+
+model CouponRedemption {
+  id          String   @id @default(cuid())
+  couponId    String
+  coupon      Coupon   @relation(fields: [couponId], references: [id])
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id])
+  licenseId   String?
+  appliedAmountCents Int
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  @@unique([couponId, customerId])
+  @@index([customerId])
+  @@index([couponId])
+}
+
+// ---------------------------------------------------------------------------
+// #9 Certificate Pinning + Tamper Sealing (per §8.3)
+// ---------------------------------------------------------------------------
+
+model CertificatePin {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  label           String
+  publicKeyHash   String   @unique // SHA-256 of SPKI
+  spkiBase64      String   // base64-encoded SubjectPublicKeyInfo
+  pinnedAt        DateTime @default(now())
+  rotatedFrom     String?  // previous pin's hash (rotation tracking)
+  status          String   @default("active") // active | staged | retired | revoked
+  notes           String?
+  createdAt       DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model TamperRule {
+  id                  String   @id @default(cuid())
+  organizationId      String
+  organization        Organization @relation(fields: [organizationId], references: [id])
+  signalType          String   // signature_failure | integrity_mismatch | debugger_detected | clock_rollback | fingerprint_fanout | pin_mismatch
+  riskScore           Int      // 0-100
+  autoAction          String   @default("log") // log | warn | lock | wipe
+  dualControlRequired Boolean  @default(false)
+  cooldownMinutes     Int      @default(60) // min time between auto-actions per machine
+  enabled             Boolean  @default(true)
+  notes               String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([organizationId, signalType])
+}
+
+// ---------------------------------------------------------------------------
+// #10 ZTNA for Admin (per §10 security)
+// ---------------------------------------------------------------------------
+
+model DevicePosture {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  deviceId        String   // browser-generated UUID
+  deviceLabel     String?
+  platform        String?  // mac | windows | linux | ios | android
+  browser         String?
+  trusted         Boolean  @default(false)
+  trustedAt       DateTime?
+  trustedUntil    DateTime?
+  lastSeenIp      String?
+  lastSeenUserAgent String?
+  mfaVerifiedAt   DateTime?
+  postureScore    Int      @default(0) // 0-100
+  postureChecks   String   @default("{}") // JSON: { disk_encrypted, screen_lock, os_version, av_installed, ... }
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, deviceId])
+  @@index([userId])
+}
+
+model IpAllowlistEntry {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  cidr            String   @unique
+  label           String?
+  trusted         Boolean  @default(false)
+  createdBy       String
+  createdAt       DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+model ZtnaSession {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  devicePostureId String?
+  ip              String
+  userAgent       String?
+  contextMfaRequired Boolean @default(false)
+  contextMfaPassedAt DateTime?
+  grantedScopes   String   @default("[]") // JSON array of scope strings
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// #11 NLQ Query History (per §8.5 intelligence)
+// ---------------------------------------------------------------------------
+
+model NlqQuery {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  query           String   // natural-language input
+  translatedSql   String?  // generated SQL (for review)
+  translatedApi   String?  // generated API call
+  resultSummary   String?  // human-readable result description
+  rowCount        Int?
+  executionMs     Int?
+  success         Boolean  @default(true)
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// #12 AI Support Auto-Responder (per §8.11)
+// ---------------------------------------------------------------------------
+
+model AutoResponderLog {
+  id              String   @id @default(cuid())
+  ticketId        String
+  category        String   // billing | activation | technical | feature_request | other
+  sentiment       String   // positive | neutral | frustrated | angry
+  confidence      Float
+  autoResponded   Boolean  @default(false)
+  escalatedToHuman Boolean @default(false)
+  responseTimeMs  Int?
+  modelVersion    String?
+  createdAt       DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// #5 SDK Generation — versioned generator configs
+// ---------------------------------------------------------------------------
+
+model SdkBuild {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  language        String   // typescript | python | go | rust | java | csharp
+  version         String
+  config          String   // JSON: { endpoints, scopes, ... }
+  downloadUrl     String?
+  sizeBytes       Int?
+  buildStatus     String   @default("pending") // pending | building | ready | failed
+  buildLog        String?
+  requestedBy     String
+  createdAt       DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([language])
+}
+
+// ---------------------------------------------------------------------------
+// #6 Webhook Event Simulator — simulated delivery log
+// ---------------------------------------------------------------------------
+
+model WebhookSimulation {
+  id              String   @id @default(cuid())
+  endpointId      String
+  event           String
+  payload         String
+  responseStatus  Int?
+  responseTimeMs  Int?
+  success         Boolean  @default(false)
+  errorMessage    String?
+  simulatedBy     String
+  createdAt       DateTime @default(now())
+
+  @@index([endpointId])
+  @@index([createdAt])
+}
+
+// Add relations back to Organization and User for the new models
+// (Organization already has these relations declared above; User gets new ones)

@@ -24,13 +24,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { formatRelative } from '@/lib/format';
-import {
-  auditLogs,
-  tamperSignals,
-  machines,
-  type AuditLog,
-  type TamperSignal,
-} from '@/lib/mock-data';
+import { useAuditLogs, useMachines, useAnomalies } from '@/lib/hooks';
+import { type AuditLog, type TamperSignal } from '@/lib/mock-data';
 import { toastSuccess } from './toast';
 
 type NotificationItem = {
@@ -46,6 +41,12 @@ type NotificationItem = {
 };
 
 export function NotificationCenter() {
+  const { data: machinesData } = useMachines();
+  const machines = machinesData?.items ?? [];
+  const { data: auditData } = useAuditLogs();
+  const auditLogs = auditData?.items ?? [];
+  const { data: anomalyData } = useAnomalies();
+  const tamperSignals = anomalyData?.anomalies ?? [];
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [open, setOpen] = useState(false);

@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Send, ArrowUpCircle, CheckCircle2, Mail } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
-import { supportTickets, customers, type SupportTicket } from '@/lib/mock-data';
+import { useSupportTickets, useCustomers } from '@/lib/hooks';
+import { type SupportTicket } from '@/lib/mock-data';
 import { TicketStatusBadge, TicketPriorityBadge } from './status-badges';
 import { formatRelative, formatDateTime } from '@/lib/format';
 import { Button } from '@/components/ui/button';
@@ -19,18 +20,34 @@ import { cn } from '@/lib/utils';
 export function SupportView() {
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
-  const [selectedId, setSelectedId] = useState<string | null>(supportTickets[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reply, setReply] = useState('');
 
-  const selected = selectedId ? supportTickets.find((tk) => tk.id === selectedId) : null;
-  const customer = selected ? customers.find((c) => c.id === selected.customerId) : null;
+  // Server-side ticket list + customer lookup — replaces the old `supportTickets`
+  // and `customers` array imports. The tickets hook orders by updatedAt desc; we
+  // re-sort client-side by priority to match the original inbox UX.
+  const { data: ticketData, isLoading } = useSupportTickets({ page: 1, limit: 100 });
+  const supportTickets: SupportTicket[] = ticketData?.items ?? [];
+  const { data: customerData } = useCustomers({ page: 1, limit: 100 });
+  const customers = customerData?.items ?? [];
+
+  // Auto-select the first ticket once data loads — preserves the original
+  // `useState(supportTickets[0]?.id ?? null)` initial-selection behavior.
+  useEffect(() => {
+    if (!selectedId && supportTickets.length > 0) {
+      setSelectedId(supportTickets[0].id);
+    }
+  }, [selectedId, supportTickets]);
+
+  const selected = selectedId ? supportTickets.find((tk) => tk.id === selectedId) ?? null : null;
+  const customer = selected ? customers.find((c: any) => c.id === selected.customerId) ?? null : null;
 
   const sortedTickets = useMemo(() => {
     return [...supportTickets].sort((a, b) => {
       const priority = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
       return priority[a.priority] - priority[b.priority];
     });
-  }, []);
+  }, [supportTickets]);
 
   function sendReply() {
     if (!reply.trim()) return;
@@ -53,45 +70,49 @@ export function SupportView() {
           </Button>
         </div>
         <ScrollArea className="flex-1">
-          <ul>
-            {sortedTickets.map((ticket, i) => {
-              const active = selectedId === ticket.id;
-              const c = customers.find((cu) => cu.id === ticket.customerId);
-              return (
-                <motion.li
-                  key={ticket.id}
-                  initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.02 }}
-                >
-                  <button
-                    onClick={() => setSelectedId(ticket.id)}
-                    className={cn(
-                      'w-full text-start px-4 py-3 border-b border-[var(--border)] transition-colors flex gap-3',
-                      active ? 'bg-[var(--accent)]' : 'hover:bg-[var(--accent)]/40'
-                    )}
+          {isLoading ? (
+            <div className="p-8 text-center text-[var(--muted-foreground)]">Loading…</div>
+          ) : (
+            <ul>
+              {sortedTickets.map((ticket, i) => {
+                const active = selectedId === ticket.id;
+                const c = customers.find((cu: any) => cu.id === ticket.customerId);
+                return (
+                  <motion.li
+                    key={ticket.id}
+                    initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.02 }}
                   >
-                    <span className="text-xl shrink-0">{c?.countryFlag}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-medium truncate">{ticket.subject}</span>
-                        <TicketPriorityBadge priority={ticket.priority} />
+                    <button
+                      onClick={() => setSelectedId(ticket.id)}
+                      className={cn(
+                        'w-full text-start px-4 py-3 border-b border-[var(--border)] transition-colors flex gap-3',
+                        active ? 'bg-[var(--accent)]' : 'hover:bg-[var(--accent)]/40'
+                      )}
+                    >
+                      <span className="text-xl shrink-0">{c?.countryFlag}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-medium truncate">{ticket.subject}</span>
+                          <TicketPriorityBadge priority={ticket.priority} />
+                        </div>
+                        <div className="text-xs text-[var(--muted-foreground)] truncate mt-0.5">
+                          {c?.name ?? c?.email}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1">
+                          <TicketStatusBadge status={ticket.status} />
+                          <span className="text-xs text-[var(--muted-foreground)] tnum">
+                            {formatRelative(ticket.updatedAt, locale)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-xs text-[var(--muted-foreground)] truncate mt-0.5">
-                        {c?.name ?? c?.email}
-                      </div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <TicketStatusBadge status={ticket.status} />
-                        <span className="text-xs text-[var(--muted-foreground)] tnum">
-                          {formatRelative(ticket.updatedAt, locale)}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                </motion.li>
-              );
-            })}
-          </ul>
+                    </button>
+                  </motion.li>
+                );
+              })}
+            </ul>
+          )}
         </ScrollArea>
       </div>
 

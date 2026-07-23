@@ -35,14 +35,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  licenses,
-  customers,
-  products,
-  policies,
-  entitlementOverrides,
-  type License,
-} from '@/lib/mock-data';
+import { useCustomers, useLicenses, usePolicies, useProducts } from '@/lib/hooks';
+import { type License } from '@/lib/mock-data';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -86,6 +80,15 @@ export function LicenseActionDialog({
   license: License | null;
   mode: ActionMode;
 }) {
+  const { data: customersData } = useCustomers();
+  const customers = customersData?.items ?? [];
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+  const { data: licensesData } = useLicenses();
+  const licenses = licensesData?.items ?? [];
+
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
 

@@ -22,7 +22,7 @@ import {
   type FeatureFlag,
   type EntitlementScope,
 } from '@/lib/entitlements';
-import { customers, licenses, policies, products } from '@/lib/mock-data';
+import { useCustomers, useLicenses, usePolicies, useProducts } from '@/lib/hooks';;
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -65,6 +65,15 @@ const SCOPE_META: Record<EntitlementScope, { icon: React.ComponentType<{ classNa
 };
 
 export function EntitlementOverrideEditor() {
+
+  const { data: customersData } = useCustomers();
+  const customers = customersData?.items ?? [];
+  const { data: licensesData } = useLicenses();
+  const licenses = licensesData?.items ?? [];
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('cus_001');

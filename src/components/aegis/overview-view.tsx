@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   KeyRound,
@@ -17,55 +16,17 @@ import { StatCard } from './stat-card';
 import { MrrChart, ActivationsChart, TamperChart, GeoBar } from './charts';
 import { WidgetGrid } from './widget-grid';
 import { WorldMap } from './world-map';
-import {
-  computeActiveLicenseCount,
-  computeMachineCount,
-  computeWalletBalance,
-  computeMRR,
-  computeActivationSeries,
-  computeMrrSeries,
-  computeGeoDistribution,
-  computeTamperSeries,
-  auditLogs,
-  tamperSignals,
-  machines,
-  type AuditLog,
-  type TamperSignal,
-} from '@/lib/mock-data';
+import { useOverview } from '@/lib/hooks';
 import { formatCurrency, formatDateTime, formatRelative, truncateMiddle } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import type { AuditLog, TamperSignal } from '@/lib/mock-data';
 
 export function OverviewView() {
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
+  const { data, isLoading } = useOverview();
 
-  // Simulated loading — shows skeletons for ~600ms on first mount + on refresh.
-  // In production this would be tied to TanStack Query's `isLoading` flag.
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    setLoading(true);
-    const id = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(id);
-  }, []);
-
-  const activeLicenses = computeActiveLicenseCount();
-  const machineCount = computeMachineCount();
-  const walletBalance = computeWalletBalance();
-  const mrr = computeMRR();
-  const activationSeries = computeActivationSeries();
-  const mrrSeries = computeMrrSeries();
-  const geoData = computeGeoDistribution();
-  const tamperSeries = computeTamperSeries();
-  const recentAudit = auditLogs.slice(0, 6);
-  const highRiskSignals = tamperSignals
-    .filter((s) => s.riskScore >= 50)
-    .sort((a, b) => b.riskScore - a.riskScore)
-    .slice(0, 5);
-
-  const kpiSpark = activationSeries.map((d) => d.count).slice(-14);
-
-  // Loading state — skeleton shimmer instead of bare spinner (per master spec §6.1).
-  if (loading) {
+  if (isLoading || !data) {
     return (
       <div className="space-y-6">
         <SkeletonStatGrid />
@@ -79,13 +40,16 @@ export function OverviewView() {
     );
   }
 
+  const { kpis, charts, recentAudit, highRiskSignals } = data;
+  const kpiSpark = charts.activationSeries.map((d: { count: number }) => d.count).slice(-14);
+
   return (
     <div className="space-y-6">
       {/* KPI row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           label="overview.kpi.activeLicenses"
-          value={String(activeLicenses)}
+          value={String(kpis.activeLicenses)}
           deltaPct={8.4}
           deltaLabel="overview.kpi.delta.week"
           icon={KeyRound}
@@ -94,16 +58,16 @@ export function OverviewView() {
         />
         <StatCard
           label="overview.kpi.mrr"
-          value={formatCurrency(mrr, locale)}
+          value={formatCurrency(kpis.mrr, locale)}
           deltaPct={4.2}
           deltaLabel="overview.kpi.delta.month"
           icon={DollarSign}
           accent="success"
-          spark={mrrSeries.map((d) => d.mrr)}
+          spark={charts.mrrSeries.map((d: { mrr: number }) => d.mrr)}
         />
         <StatCard
           label="overview.kpi.machines"
-          value={String(machineCount)}
+          value={String(kpis.machines)}
           deltaPct={2.7}
           deltaLabel="overview.kpi.delta.week"
           icon={MonitorSmartphone}
@@ -111,7 +75,7 @@ export function OverviewView() {
         />
         <StatCard
           label="overview.kpi.wallet"
-          value={formatCurrency(walletBalance, locale)}
+          value={formatCurrency(kpis.walletBalance, locale)}
           deltaPct={11.3}
           deltaLabel="overview.kpi.delta.month"
           icon={Wallet}
@@ -129,7 +93,7 @@ export function OverviewView() {
             subtitle: t('overview.chart.mrr.subtitle'),
             icon: DollarSign,
             defaultSize: 'normal',
-            render: () => <MrrChart data={mrrSeries} />,
+            render: () => <MrrChart data={charts.mrrSeries} />,
           },
           {
             id: 'activations',
@@ -137,7 +101,7 @@ export function OverviewView() {
             subtitle: t('overview.chart.activations.subtitle'),
             icon: Activity,
             defaultSize: 'normal',
-            render: () => <ActivationsChart data={activationSeries} />,
+            render: () => <ActivationsChart data={charts.activationSeries} />,
           },
           {
             id: 'geo',
@@ -145,7 +109,7 @@ export function OverviewView() {
             subtitle: t('overview.chart.geo.subtitle'),
             icon: MonitorSmartphone,
             defaultSize: 'wide',
-            render: () => <WorldMap data={geoData} />,
+            render: () => <WorldMap data={charts.geoData} />,
           },
           {
             id: 'tamper',
@@ -154,7 +118,7 @@ export function OverviewView() {
             icon: ShieldAlert,
             accent: 'destructive',
             defaultSize: 'normal',
-            render: () => <TamperChart data={tamperSeries} />,
+            render: () => <TamperChart data={charts.tamperSeries} />,
           },
           {
             id: 'activity',
@@ -164,7 +128,7 @@ export function OverviewView() {
             defaultSize: 'normal',
             render: () => (
               <ul className="divide-y divide-[var(--border)]">
-                {recentAudit.map((log, i) => (
+                {recentAudit.map((log: AuditLog, i: number) => (
                   <AuditRow key={log.id} log={log} index={i} />
                 ))}
               </ul>
@@ -184,7 +148,7 @@ export function OverviewView() {
                 </div>
               ) : (
                 <ul className="space-y-2">
-                  {highRiskSignals.map((signal, i) => (
+                  {highRiskSignals.map((signal, i: number) => (
                     <TamperRow key={signal.id} signal={signal} index={i} />
                   ))}
                 </ul>
@@ -218,17 +182,22 @@ function AuditRow({ log, index }: { log: AuditLog; index: number }) {
           </code>
         </div>
         <div className="text-xs text-[var(--muted-foreground)] truncate">
-          {log.targetType}: {truncateMiddle(log.targetLabel, 48)}
+          {log.targetType}: {truncateMiddle(log.targetLabel ?? '', 48)}
         </div>
       </div>
     </motion.li>
   );
 }
 
-function TamperRow({ signal, index }: { signal: TamperSignal; index: number }) {
+interface HighRiskSignal extends TamperSignal {
+  machineName?: string;
+  country?: string;
+  countryFlag?: string;
+}
+
+function TamperRow({ signal, index }: { signal: HighRiskSignal; index: number }) {
   const { locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
-  const machine = machines.find((m) => m.id === signal.machineId);
   const severity = signal.riskScore >= 80 ? 'high' : signal.riskScore >= 50 ? 'medium' : 'low';
   return (
     <motion.li
@@ -238,17 +207,17 @@ function TamperRow({ signal, index }: { signal: TamperSignal; index: number }) {
       className={cn(
         'flex items-center gap-3 rounded-2xl p-3',
         severity === 'high' && 'severity-wipe',
-        severity === 'medium' && 'severity-lock'
+        severity === 'medium' && 'severity-lock',
       )}
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 text-sm">
           <code className="text-xs font-mono">{signal.signalType}</code>
           <span className="text-[var(--muted-foreground)]">·</span>
-          <span className="text-xs truncate">{machine?.name ?? signal.machineId}</span>
+          <span className="text-xs truncate">{signal.machineName ?? signal.machineId}</span>
         </div>
         <div className="text-xs text-[var(--muted-foreground)]">
-          {machine?.countryFlag} {machine?.country} · {formatDateTime(signal.createdAt, locale)}
+          {signal.countryFlag} {signal.country} · {formatDateTime(signal.createdAt, locale)}
         </div>
       </div>
       <div className="text-end">

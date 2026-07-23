@@ -5,7 +5,9 @@ import { motion } from 'framer-motion';
 import { Search, Download, Lock, ShieldCheck, Calendar } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
-import { auditLogs, type AuditLog } from '@/lib/mock-data';
+import { useAuditLogs } from '@/lib/hooks';
+import { type AuditLog } from '@/lib/mock-data';
+import type { Locale } from '@/lib/i18n';
 import { formatDateTime, truncateMiddle } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,8 +41,18 @@ export function AuditView() {
   const [customTo, setCustomTo] = useState('');
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
 
-  const actors = useMemo(() => Array.from(new Set(auditLogs.map((l) => l.actor))), []);
-  const actions = useMemo(() => Array.from(new Set(auditLogs.map((l) => l.action))), []);
+  // Distinct actor/action options — populated from a single unfiltered fetch
+  // (cached by TanStack Query, so this only hits the network once every 30s).
+  const { data: dropdownData } = useAuditLogs({ page: 1, limit: 100 });
+  const dropdownItems: AuditLog[] = (dropdownData?.items ?? []) as AuditLog[];
+  const actors = useMemo<string[]>(
+    () => Array.from(new Set(dropdownItems.map((l) => l.actor))).sort(),
+    [dropdownItems],
+  );
+  const actions = useMemo<string[]>(
+    () => Array.from(new Set(dropdownItems.map((l) => l.action))).sort(),
+    [dropdownItems],
+  );
 
   // Compute the date range from the preset or custom dates.
   const dateRange = useMemo(() => {
@@ -58,22 +70,18 @@ export function AuditView() {
     return { from, to };
   }, [datePreset, customFrom, customTo]);
 
-  const filtered = useMemo(() => {
-    return auditLogs.filter((l) => {
-      if (actionFilter !== 'ALL' && l.action !== actionFilter) return false;
-      if (actorFilter !== 'ALL' && l.actor !== actorFilter) return false;
-      if (dateRange) {
-        const logTime = new Date(l.createdAt).getTime();
-        if (dateRange.from !== null && logTime < dateRange.from) return false;
-        if (dateRange.to !== null && logTime > dateRange.to) return false;
-      }
-      if (query) {
-        const haystack = `${l.actor} ${l.action} ${l.targetType} ${l.targetLabel} ${l.ip ?? ''}`.toLowerCase();
-        if (!haystack.includes(query.toLowerCase())) return false;
-      }
-      return true;
-    });
-  }, [query, actionFilter, actorFilter, dateRange]);
+  // Server-side filtered + paginated list — replaces the old client-side `auditLogs.filter(...)`.
+  const { data, isLoading } = useAuditLogs({
+    actor: actorFilter,
+    action: actionFilter,
+    q: query || undefined,
+    from: dateRange?.from != null ? new Date(dateRange.from).toISOString() : undefined,
+    to: dateRange?.to != null ? new Date(dateRange.to).toISOString() : undefined,
+    page: 1,
+    limit: 100,
+  });
+  const filtered: AuditLog[] = data?.items ?? [];
+  const total = data?.meta?.total ?? 0;
 
   return (
     <div className="space-y-4">
@@ -89,11 +97,15 @@ export function AuditView() {
           </div>
           <p className="text-sm text-[var(--muted-foreground)] mt-1">{t('audit.immutable.desc')}</p>
         </div>
-        <Button variant="ghost" className="rounded-full gap-2" onClick={() => toast.success('Exported audit trail', { description: `${filtered.length} rows → audit-export.csv` })}>
+        <Button variant="ghost" className="rounded-full gap-2" onClick={() => toast.success('Exported audit trail', { description: `${total} rows → audit-export.csv` })}>
           <Download className="size-4" />
           <span className="hidden sm:inline">{t('audit.export')}</span>
         </Button>
       </div>
+
+      {isLoading && (
+        <div className="surface-card p-8 text-center text-[var(--muted-foreground)]">Loading…</div>
+      )}
 
       {/* Toolbar */}
       <div className="surface-card p-4 flex flex-wrap items-center gap-3">
@@ -240,7 +252,7 @@ function AuditTimelineEntry({
 }: {
   log: AuditLog;
   index: number;
-  locale: string;
+  locale: Locale;
   reducedMotion: boolean;
 }) {
   return (
@@ -266,14 +278,14 @@ function AuditTimelineEntry({
       </div>
       <div className="text-sm text-[var(--muted-foreground)] mt-1">
         <span className="font-mono text-xs">{log.targetType}:</span>{' '}
-        <span className="font-medium text-[var(--foreground)]">{truncateMiddle(log.targetLabel, 64)}</span>
+        <span className="font-medium text-[var(--foreground)]">{truncateMiddle(log.targetLabel ?? '', 64)}</span>
       </div>
-      {log.metadata?.reason && (
+      {log.metadata?.reason != null && (
         <div className="text-xs text-[var(--muted-foreground)] mt-1">
           Reason: <code className="font-mono">{String(log.metadata.reason)}</code>
         </div>
       )}
-      {log.metadata?.dual_control && (
+      {log.metadata?.dual_control != null && (
         <Badge variant="outline" className="rounded-full mt-2 text-[10px]">
           <ShieldCheck className="size-3 me-1" /> dual control
         </Badge>

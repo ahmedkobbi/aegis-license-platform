@@ -36,7 +36,7 @@ import {
   getApproachingLimitCustomers,
   flagByKey,
 } from '@/lib/entitlements';
-import { customers } from '@/lib/mock-data';
+import { useCustomers } from '@/lib/hooks';;
 import { formatNumber, formatDate } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -46,6 +46,9 @@ import { toast } from 'sonner';
 const AXIS = { fill: 'var(--muted-foreground)', fontSize: 11 };
 
 export function UsageDashboard() {
+
+  const { data: customersData } = useCustomers();
+  const customers = customersData?.items ?? [];
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [selectedFeature, setSelectedFeature] = useState<string>('api-calls');

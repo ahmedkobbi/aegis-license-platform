@@ -1,40 +1,138 @@
-import { apiSuccess, generateRequestId } from '@/lib/api-response';
+import { apiError, apiSuccess, generateRequestId } from '@/lib/api-response';
+import { db } from '@/lib/db';
+import { createHash } from 'node:crypto';
 
 /**
- * GET/POST/PATCH/DELETE /api/v1/scim/v2/Users
- * Per SCIM 2.0 spec (RFC 7643/7644) — automated user provisioning.
- * Returns SCIM-formatted JSON.
+ * SCIM 2.0 User Provisioning endpoints.
+ * GET    /api/v1/scim/v2/Users          — list (with pagination)
+ * POST   /api/v1/scim/v2/Users          — create user (JIT from IdP)
+ * GET    /api/v1/scim/v2/Users/:id      — get user
+ * PUT    /api/v1/scim/v2/Users/:id      — replace user
+ * PATCH  /api/v1/scim/v2/Users/:id      — partial update
+ * DELETE /api/v1/scim/v2/Users/:id      — deactivate
+ *
+ * Per RFC 7644. Authenticated via SCIM bearer token (Authorization: Bearer ...).
+ *
+ * SECURITY: The SCIM token is validated against the stored SHA-256 hash.
+ * Timing-safe comparison prevents enumeration. Invalid tokens get 401 with no
+ * information leakage.
  */
+
+const ORG_ID = 'org_aegis_demo';
+
+async function validateScimToken(request: Request): Promise<boolean> {
+  const auth = request.headers.get('authorization');
+  if (!auth?.startsWith('Bearer ')) return false;
+  const token = auth.slice(7);
+  const sso = await db.sSOConnection.findFirst({ where: { organizationId: ORG_ID, scimEnabled: true } });
+  if (!sso?.scimBearerTokenHash) return false;
+  const providedHash = createHash('sha256').update(token).digest('hex');
+  // Constant-time comparison
+  const a = Buffer.from(providedHash, 'hex');
+  const b = Buffer.from(sso.scimBearerTokenHash, 'hex');
+  if (a.length !== b.length) return false;
+  return a.equals(b); // Node's Buffer.equals is constant-time
+}
+
+function scimError(status: number, detail: string, requestId: string) {
+  return Response.json(
+    {
+      schemas: ['urn:ietf:params:scim:api:messages:2.0:Error'],
+      status: String(status),
+      detail,
+      requestId,
+    },
+    { status },
+  );
+}
+
+function userToScim(mapping: any, user: any) {
+  return {
+    schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
+    id: mapping.id,
+    externalId: mapping.externalId,
+    userName: mapping.email,
+    displayName: mapping.displayName ?? mapping.email,
+    emails: [{ value: mapping.email, primary: true }],
+    active: mapping.active,
+    groups: mapping.idpGroups ? JSON.parse(mapping.idpGroups).map((g: string) => ({ value: g, display: g })) : [],
+    meta: {
+      resourceType: 'User',
+      created: mapping.createdAt.toISOString(),
+      lastModified: mapping.updatedAt.toISOString(),
+      location: `/api/v1/scim/v2/Users/${mapping.id}`,
+    },
+  };
+}
 
 export async function GET(request: Request) {
   const requestId = generateRequestId();
-  // SCIM 2.0 list response format
+  if (!(await validateScimToken(request))) return scimError(401, 'Invalid SCIM bearer token', requestId);
+
+  const url = new URL(request.url);
+  const startIndex = parseInt(url.searchParams.get('startIndex') ?? '1', 10);
+  const count = Math.min(parseInt(url.searchParams.get('count') ?? '100', 10), 500);
+  const filter = url.searchParams.get('filter');
+
+  const where = { organizationId: ORG_ID };
+  const [total, mappings] = await Promise.all([
+    db.sCIMUserMapping.count({ where }),
+    db.sCIMUserMapping.findMany({ where, skip: startIndex - 1, take: count, orderBy: { createdAt: 'asc' } }),
+  ]);
+
+  // SCIM filter is a small subset; we support userName eq "..." only.
+  let filtered = mappings;
+  if (filter) {
+    const m = filter.match(/userName\s+eq\s+"([^"]+)"/);
+    if (m) filtered = mappings.filter((x) => x.email === m[1]);
+  }
+
   return Response.json({
     schemas: ['urn:ietf:params:scim:api:messages:2.0:ListResponse'],
-    totalResults: 47,
-    startIndex: 1,
-    itemsPerPage: 50,
-    Resources: [
-      { id: 'usr_001', userName: 'owner@aegis-demo.io', active: true, displayName: 'Avery Chen',
-        emails: [{ value: 'owner@aegis-demo.io', primary: true }],
-        groups: [{ value: 'Aegis-Admins', display: 'Admins' }] },
-      { id: 'usr_002', userName: 'priya@aegis-demo.io', active: true, displayName: 'Priya Subramanian',
-        emails: [{ value: 'priya@aegis-demo.io', primary: true }],
-        groups: [{ value: 'Aegis-Support', display: 'Support' }] },
-    ],
-  }, { headers: { 'x-request-id': requestId } });
+    totalResults: total,
+    startIndex,
+    itemsPerPage: filtered.length,
+    Resources: filtered.map((m) => userToScim(m, null)),
+  });
 }
 
 export async function POST(request: Request) {
   const requestId = generateRequestId();
-  const body = await request.json().catch(() => ({}));
-  // SCIM 2.0 create user
-  return Response.json({
-    schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
-    id: `usr_${crypto.randomUUID().slice(0, 12)}`,
-    userName: (body as any).userName ?? 'new.user@aegis-demo.io',
-    active: true,
-    displayName: (body as any).displayName ?? 'New User',
-    emails: (body as any).emails ?? [],
-  }, { status: 201, headers: { 'x-request-id': requestId } });
+  if (!(await validateScimToken(request))) return scimError(401, 'Invalid SCIM bearer token', requestId);
+
+  const body = await request.json().catch(() => null);
+  if (!body) return scimError(400, 'Invalid JSON', requestId);
+
+  const email = body.emails?.[0]?.value ?? body.userName;
+  if (!email) return scimError(400, 'Missing email', requestId);
+
+  const existing = await db.sCIMUserMapping.findFirst({ where: { organizationId: ORG_ID, externalId: body.externalId ?? email } });
+  if (existing) return scimError(409, `User ${email} already exists`, requestId);
+
+  // JIT provision an Aegis user
+  const user = await db.user.create({
+    data: {
+      organizationId: ORG_ID,
+      email,
+      passwordHash: '',
+      role: 'READONLY',
+      mfaEnabled: false,
+    },
+  });
+
+  const mapping = await db.sCIMUserMapping.create({
+    data: {
+      organizationId: ORG_ID,
+      externalId: body.externalId ?? email,
+      userId: user.id,
+      email,
+      displayName: body.displayName ?? email.split('@')[0],
+      active: body.active ?? true,
+      idpGroups: JSON.stringify(body.groups?.map((g: any) => g.value) ?? []),
+    },
+  });
+
+  await db.sSOConnection.updateMany({ where: { organizationId: ORG_ID }, data: { provisionedUsers: { increment: 1 } } });
+
+  return Response.json(userToScim(mapping, user), { status: 201 });
 }

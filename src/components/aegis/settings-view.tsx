@@ -24,7 +24,7 @@ import {
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useLocale as useLocaleHook } from './locale-provider';
-import { currentOrg, policies, apiKeys, webhookEndpoints, products } from '@/lib/mock-data';
+import { useApiKeys, usePolicies, useProducts, useWebhooks, CURRENT_ORG } from '@/lib/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -46,6 +46,24 @@ import { TotpEnrollmentDialog } from './totp-enrollment-dialog';
 type TabKey = 'organization' | 'policies' | 'featureFlags' | 'apiKeys' | 'webhooks' | 'webhookDelivery' | 'emailTemplates' | 'security' | 'anomalies' | 'ipAllowList' | 'whiteLabel' | 'i18n';
 
 export function SettingsView() {
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+  const { data: apiKeysData } = useApiKeys();
+  const apiKeys = apiKeysData ?? [];
+  const { data: webhooksData } = useWebhooks();
+  const webhookEndpoints = webhooksData ?? [];
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
+
+
+  const { data: apiKeysData } = useApiKeys();
+  const apiKeys = apiKeysData ?? [];
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
+  const { data: webhooksData } = useWebhooks();
+  const webhookEndpoints = webhooksData ?? [];
   const { t } = useLocale();
   const [tab, setTab] = useState<TabKey>('organization');
 
@@ -124,19 +142,19 @@ function OrganizationTab() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>{t('settings.org.name')}</Label>
-          <Input defaultValue={currentOrg.name} className="h-10 rounded-2xl" />
+          <Input defaultValue={CURRENT_ORG.name} className="h-10 rounded-2xl" />
         </div>
         <div className="space-y-2">
           <Label>{t('settings.org.slug')}</Label>
-          <Input defaultValue={currentOrg.slug} className="h-10 rounded-2xl font-mono" />
+          <Input defaultValue={CURRENT_ORG.slug} className="h-10 rounded-2xl font-mono" />
         </div>
         <div className="space-y-2">
           <Label>{t('settings.org.plan')}</Label>
-          <Input defaultValue={currentOrg.plan} disabled className="h-10 rounded-2xl capitalize" />
+          <Input defaultValue={CURRENT_ORG.plan} disabled className="h-10 rounded-2xl capitalize" />
         </div>
         <div className="space-y-2">
           <Label>{t('common.created')}</Label>
-          <Input defaultValue={formatDate(currentOrg.createdAt, 'en')} disabled className="h-10 rounded-2xl tnum" />
+          <Input defaultValue={formatDate(CURRENT_ORG.createdAt, 'en')} disabled className="h-10 rounded-2xl tnum" />
         </div>
       </div>
       <div className="flex justify-end pt-2">
@@ -150,6 +168,10 @@ function OrganizationTab() {
 
 function PoliciesTab() {
   const { t } = useLocale();
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -197,6 +219,8 @@ function PoliciesTab() {
 function ApiKeysTab() {
   const { t } = useLocale();
   const [revealed, setRevealed] = useState<string | null>(null);
+  const { data: apiKeysData } = useApiKeys();
+  const apiKeys = apiKeysData ?? [];
 
   return (
     <div className="space-y-4">
@@ -313,6 +337,8 @@ function ApiKeysTab() {
 
 function WebhooksTab() {
   const { t } = useLocale();
+  const { data: webhooksData } = useWebhooks();
+  const webhookEndpoints = webhooksData ?? [];
   return (
     <div className="space-y-4">
       <div className="flex justify-end">

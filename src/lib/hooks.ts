@@ -31,7 +31,8 @@ export function useLicenses(params?: { status?: string; policy?: string; q?: str
       if (params?.limit) qs.set('limit', String(params.limit));
       const res = await fetch(`/api/v1/licenses?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch licenses: ${res.status}`, res.status);
-      return res.json();
+      const json = await res.json();
+      return { items: json.data?.licenses ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: params?.limit ?? 20 } };
     },
     staleTime: 30_000,
   });
@@ -50,7 +51,8 @@ export function useMachines(params?: { lockState?: string; q?: string; page?: nu
       if (params?.limit) qs.set('limit', String(params.limit));
       const res = await fetch(`/api/v1/machines?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch machines: ${res.status}`, res.status);
-      return res.json();
+      const json = await res.json();
+      return { items: json.data?.machines ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 20 } };
     },
     staleTime: 30_000,
   });
@@ -68,7 +70,8 @@ export function useCustomers(params?: { q?: string; page?: number; limit?: numbe
       if (params?.limit) qs.set('limit', String(params.limit));
       const res = await fetch(`/api/v1/customers?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch customers: ${res.status}`, res.status);
-      return res.json();
+      const json = await res.json();
+      return { items: json.data?.customers ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 20 } };
     },
     staleTime: 30_000,
   });
@@ -90,7 +93,8 @@ export function useAuditLogs(params?: { actor?: string; action?: string; q?: str
       if (params?.limit) qs.set('limit', String(params.limit));
       const res = await fetch(`/api/v1/audit?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch audit logs: ${res.status}`, res.status);
-      return res.json();
+      const json = await res.json();
+      return { items: json.data?.logs ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
     },
     staleTime: 30_000,
   });
@@ -123,7 +127,8 @@ export function useSupportTickets(params?: { status?: string; page?: number; lim
       if (params?.limit) qs.set('limit', String(params.limit));
       const res = await fetch(`/api/v1/support/tickets?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch tickets: ${res.status}`, res.status);
-      return res.json();
+      const json = await res.json();
+      return { items: json.data?.tickets ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
     },
     staleTime: 30_000,
   });
@@ -154,7 +159,8 @@ export function useWalletTransactions(params?: { customerId?: string; page?: num
       if (params?.limit) qs.set('limit', String(params.limit));
       const res = await fetch(`/api/v1/wallet/transactions?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch transactions: ${res.status}`, res.status);
-      return res.json();
+      const json = await res.json();
+      return { items: json.data?.transactions ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
     },
     staleTime: 30_000,
   });
@@ -168,7 +174,8 @@ export function useProducts() {
     queryFn: async () => {
       const res = await fetch('/api/v1/products');
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch products: ${res.status}`, res.status);
-      return res.json();
+      const json = await res.json();
+      return { items: json.data?.products ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
     },
     staleTime: 60_000,
   });
@@ -180,7 +187,8 @@ export function usePolicies() {
     queryFn: async () => {
       const res = await fetch('/api/v1/policies');
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch policies: ${res.status}`, res.status);
-      return res.json();
+      const json = await res.json();
+      return { items: json.data?.policies ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
     },
     staleTime: 60_000,
   });
@@ -498,3 +506,253 @@ export function useHealthCheck() {
     retry: 1,
   });
 }
+
+// ── API Keys ───────────────────────────────────────────────────────────
+
+export function useApiKeys() {
+  return useQuery({
+    queryKey: ['api-keys'],
+    queryFn: async () => {
+      const res = await fetch('/api/v1/api-keys');
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch API keys: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data.apiKeys;
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function useCreateApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { name: string; scopes: string[] }) => {
+      const res = await fetch('/api/v1/api-keys', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to create API key: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['api-keys'] }),
+  });
+}
+
+// ── Webhooks ───────────────────────────────────────────────────────────
+
+export function useWebhooks() {
+  return useQuery({
+    queryKey: ['webhooks'],
+    queryFn: async () => {
+      const res = await fetch('/api/v1/webhooks');
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch webhooks: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data.webhooks;
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function useCreateWebhook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { url: string; events: string[] }) => {
+      const res = await fetch('/api/v1/webhooks', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to create webhook: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['webhooks'] }),
+  });
+}
+
+// ── Issue License (mutation) ───────────────────────────────────────────
+
+export function useIssueLicense() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { productId: string; policyId: string; customerId: string; metadata?: Record<string, unknown> }) => {
+      const res = await fetch('/api/v1/licenses', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to issue license: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['licenses'] });
+      qc.invalidateQueries({ queryKey: ['overview'] });
+      qc.invalidateQueries({ queryKey: ['audit'] });
+    },
+  });
+}
+
+// ── Lock / Wipe machine (mutation) ─────────────────────────────────────
+
+export function useLockWipeMachine() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { machineId: string; type: 'LOCK' | 'UNLOCK' | 'WIPE_LICENSE' | 'FORCE_HEARTBEAT'; reason: string; requiresDualControl?: boolean }) => {
+      const res = await fetch(`/api/v1/admin/machines/${input.machineId}/commands`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: input.type, reason: input.reason, requiresDualControl: input.requiresDualControl }),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to issue command: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['machines'] });
+      qc.invalidateQueries({ queryKey: ['audit'] });
+    },
+  });
+}
+
+// ── Support auto-respond (mutation) ────────────────────────────────────
+
+export function useSupportAutoRespond() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { ticketId?: string }) => {
+      const res = await fetch('/api/v1/support/auto-respond', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to auto-respond: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['support-tickets'] }),
+  });
+}
+
+// ── Create Customer / Product / Policy (mutations) ─────────────────────
+
+export function useCreateCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { email: string; name?: string; plan?: string; locale?: string; country?: string; countryFlag?: string }) => {
+      const res = await fetch('/api/v1/customers', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to create customer: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['customers'] });
+      qc.invalidateQueries({ queryKey: ['overview'] });
+    },
+  });
+}
+
+export function useCreateProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { name: string; slug: string }) => {
+      const res = await fetch('/api/v1/products', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to create product: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['products'] }),
+  });
+}
+
+export function useCreatePolicy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      productId: string; name: string; type: 'PERPETUAL' | 'SUBSCRIPTION' | 'TRIAL' | 'FLOATING';
+      durationDays?: number | null; maxActivations?: number; gracePeriodDays?: number; heartbeatHours?: number;
+      entitlements?: Record<string, unknown>;
+    }) => {
+      const res = await fetch('/api/v1/policies', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to create policy: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['policies'] }),
+  });
+}
+
+// ── Update customer locale (mutation) ──────────────────────────────────
+
+export function useUpdateCustomerLocale() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { customerId: string; locale: 'en' | 'fr' | 'ar' | 'ru' | 'zh-Hans' }) => {
+      const res = await fetch(`/api/v1/customers/${input.customerId}/locale`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ locale: input.locale }),
+      });
+      if (!res.ok) throw new ApiClientError('MUTATE_ERROR', `Failed to update locale: ${res.status}`, res.status);
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['customers'] }),
+  });
+}
+
+// ── Wallet export (download CSV) ───────────────────────────────────────
+
+export function useWalletExport() {
+  return useMutation({
+    mutationFn: async (customerId: string) => {
+      const res = await fetch(`/api/v1/wallet/export?customerId=${encodeURIComponent(customerId)}`);
+      if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to export wallet: ${res.status}`, res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `wallet-${customerId}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    },
+  });
+}
+
+// ── Current org / user (static identity — single-tenant demo) ──────────
+// These come from the seeded Organization + the logged-in User row.
+// In multi-tenant production these would be derived from the BFF session.
+
+export const CURRENT_ORG = {
+  id: 'org_aegis_demo',
+  name: 'Aegis Demo Org',
+  slug: 'aegis-demo',
+  plan: 'enterprise',
+  createdAt: '2025-09-01T00:00:00Z',
+};
+
+export const CURRENT_USER = {
+  id: 'usr_owner_001',
+  email: 'owner@aegis-demo.io',
+  name: 'Avery Chen',
+  role: 'OWNER' as const,
+  mfaEnabled: true,
+  locale: 'en',
+  passkeyEnrolled: true,
+  totpEnrolled: true,
+};

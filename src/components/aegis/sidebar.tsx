@@ -28,7 +28,7 @@ import { useAppStore, type ViewKey } from '@/stores/app-store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
-import { currentOrg } from '@/lib/mock-data';
+import { CURRENT_ORG } from '@/lib/hooks';
 
 interface NavItem {
   key: ViewKey;
@@ -85,7 +85,7 @@ export function Sidebar() {
         {!collapsed && (
           <div className="min-w-0">
             <div className="font-display font-extrabold text-lg leading-none truncate">{t('app.name')}</div>
-            <div className="text-xs text-[var(--muted-foreground)] truncate">{currentOrg.name}</div>
+            <div className="text-xs text-[var(--muted-foreground)] truncate">{CURRENT_ORG.name}</div>
           </div>
         )}
       </div>

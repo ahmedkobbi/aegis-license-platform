@@ -6,7 +6,8 @@ import { Plus, Download, CreditCard, Bitcoin, Copy, Info, Wallet as WalletIcon }
 import { QRCodeSVG } from 'qrcode.react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
-import { customers, walletTransactions, type PaymentProvider } from '@/lib/mock-data';
+import { useWalletBalance, useWalletTransactions } from '@/lib/hooks';
+import { type PaymentProvider } from '@/lib/mock-data';
 import { TransactionStatusBadge } from './status-badges';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { Button } from '@/components/ui/button';
@@ -36,13 +37,16 @@ export function WalletView() {
   const { reducedMotion } = useMotionPrefs();
   const [depositOpen, setDepositOpen] = useState(false);
 
-  const totalBalance = customers.reduce((s, c) => s + c.walletBalanceCents, 0);
-  const stripeTotal = walletTransactions
-    .filter((w) => w.provider === 'STRIPE' && w.status === 'CONFIRMED')
-    .reduce((s, w) => s + w.amountCents, 0);
-  const nowpayTotal = walletTransactions
-    .filter((w) => w.provider === 'NOWPAYMENTS' && w.status === 'CONFIRMED')
-    .reduce((s, w) => s + w.amountCents, 0);
+  // Server-side aggregates + transactions — replaces the old client-side
+  // `customers.reduce()` and `walletTransactions.filter().reduce()` calculations.
+  const { data: balance, isLoading: balanceLoading } = useWalletBalance();
+  const { data: txnData, isLoading: txnLoading } = useWalletTransactions({ page: 1, limit: 100 });
+  const transactions = txnData?.items ?? [];
+
+  const totalBalance = balance?.totalBalanceCents ?? 0;
+  const stripeTotal = balance?.stripeTotalCents ?? 0;
+  const nowpayTotal = balance?.nowpaymentsTotalCents ?? 0;
+  const isLoading = balanceLoading || txnLoading;
 
   return (
     <div className="space-y-4">
@@ -113,6 +117,10 @@ export function WalletView() {
         </div>
       </div>
 
+      {isLoading && (
+        <div className="surface-card p-8 text-center text-[var(--muted-foreground)]">Loading…</div>
+      )}
+
       {/* Transactions table */}
       <div className="surface-card overflow-hidden">
         <div className="px-6 py-4 border-b border-[var(--border)]">
@@ -132,8 +140,7 @@ export function WalletView() {
               </tr>
             </thead>
             <tbody>
-              {walletTransactions.map((tx, i) => {
-                const customer = customers.find((c) => c.id === tx.customerId);
+              {transactions.map((tx: any, i: number) => {
                 return (
                   <motion.tr
                     key={tx.id}
@@ -149,7 +156,7 @@ export function WalletView() {
                       <div className="flex flex-col">
                         <span className="text-xs font-medium uppercase">{tx.type}</span>
                         <span className="text-xs text-[var(--muted-foreground)]">
-                          {customer?.countryFlag} {customer?.name ?? customer?.email}
+                          {tx.customerFlag} {tx.customerName ?? tx.customer ?? '—'}
                         </span>
                       </div>
                     </td>

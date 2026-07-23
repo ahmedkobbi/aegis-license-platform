@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Search,
@@ -15,14 +15,12 @@ import {
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useAppStore } from '@/stores/app-store';
+import { useMachines } from '@/lib/hooks';
 import {
-  machines,
-  licenses,
-  customers,
-  commandsForMachine,
-  tamperSignalsForMachine,
   type Machine,
   type MachineLockState,
+  type DeviceCommand,
+  type TamperSignal,
 } from '@/lib/mock-data';
 import { MachineLockBadge, CommandStatusBadge, CommandTypeIcon } from './status-badges';
 import { formatDateTime, formatRelative, maskKey, truncateMiddle } from '@/lib/format';
@@ -58,20 +56,12 @@ export function MachinesView() {
   const [lockDialog, setLockDialog] = useState<{ machineId: string; type: 'LOCK' | 'WIPE_LICENSE' } | null>(null);
   const [wipeDialog, setWipeDialog] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    return machines.filter((m) => {
-      if (lockFilter !== 'ALL' && m.lockState !== lockFilter) return false;
-      if (query) {
-        const license = licenses.find((l) => l.id === m.licenseId);
-        const customer = license ? customers.find((c) => c.id === license.customerId) : null;
-        const haystack = `${m.name} ${m.os} ${m.fingerprint} ${customer?.email ?? ''} ${customer?.name ?? ''}`.toLowerCase();
-        if (!haystack.includes(query.toLowerCase())) return false;
-      }
-      return true;
-    });
-  }, [query, lockFilter]);
+  // Server-side list with lockState + search filter — replaces the old `machines` array + client-side filter.
+  const { data, isLoading } = useMachines({ lockState: lockFilter, q: query || undefined, page: 1, limit: 100 });
+  const machines: Machine[] = data?.items ?? [];
+  const total = data?.meta?.total ?? 0;
 
-  const selected = selectedId ? machines.find((m) => m.id === selectedId) : null;
+  const selected = selectedId ? machines.find((m) => m.id === selectedId) ?? null : null;
   const wipeMachine = wipeDialog ? machines.find((m) => m.id === wipeDialog) ?? null : null;
 
   return (
@@ -100,13 +90,17 @@ export function MachinesView() {
           </SelectContent>
         </Select>
         <div className="text-xs text-[var(--muted-foreground)] tnum">
-          {t('machines.count', { count: filtered.length })}
+          {t('machines.count', { count: total })}
         </div>
       </div>
 
+      {isLoading && (
+        <div className="surface-card p-8 text-center text-[var(--muted-foreground)]">Loading…</div>
+      )}
+
       {/* Machine grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {filtered.map((machine, i) => (
+        {machines.map((machine, i) => (
           <MachineCard
             key={machine.id}
             machine={machine}
@@ -193,9 +187,10 @@ function MachineCard({
 }) {
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
-  const license = licenses.find((l) => l.id === machine.licenseId);
-  const customer = license ? customers.find((c) => c.id === license.customerId) : null;
-  const signals = tamperSignalsForMachine(machine.id);
+  // The machine object now carries joined customer/license fields from the API.
+  // Tamper signals + command history are not yet exposed via a list hook, so we
+  // render the empty-state UI until those endpoints land.
+  const signals: TamperSignal[] = [];
   const highRisk = signals.some((s) => s.riskScore >= 70);
 
   return (
@@ -226,7 +221,7 @@ function MachineCard({
 
       <div className="flex items-center justify-between text-xs">
         <span className="text-[var(--muted-foreground)]">
-          {customer?.name ?? customer?.email ?? '—'}
+          {machine.customerName ?? machine.customerEmail ?? '—'}
         </span>
         <span className="text-[var(--muted-foreground)] tnum">
           {formatRelative(machine.lastSeenAt, locale)}
@@ -282,10 +277,11 @@ function MachineDetail({
 }) {
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
-  const license = licenses.find((l) => l.id === machine.licenseId);
-  const customer = license ? customers.find((c) => c.id === license.customerId) : null;
-  const commands = commandsForMachine(machine.id);
-  const signals = tamperSignalsForMachine(machine.id);
+  // Joined fields come back on the machine object from the API.
+  // Tamper signals + command history endpoints are not yet wired up here —
+  // render the empty-state UI until they are.
+  const commands: DeviceCommand[] = [];
+  const signals: TamperSignal[] = [];
 
   return (
     <div className="h-full flex flex-col">
@@ -319,11 +315,11 @@ function MachineDetail({
         <section className="grid grid-cols-2 gap-4">
           <div>
             <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-1">{t('common.customer')}</div>
-            <div className="text-sm">{customer?.name ?? customer?.email ?? '—'}</div>
+            <div className="text-sm">{machine.customerName ?? machine.customerEmail ?? '—'}</div>
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-1">{t('common.key')}</div>
-            <div className="text-sm font-mono">{license?.key ?? '—'}</div>
+            <div className="text-sm font-mono">{machine.licenseKey ?? '—'}</div>
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-1">{t('common.activated')}</div>

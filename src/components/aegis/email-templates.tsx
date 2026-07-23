@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { customers, licenses, machines } from '@/lib/mock-data';
+import { useCustomers, useLicenses, useMachines } from '@/lib/hooks';;
 import { formatDate } from '@/lib/format';
 
 /**
@@ -43,6 +43,13 @@ const TEMPLATES: { id: TemplateId; label: string; description: string }[] = [
 ];
 
 export function EmailTemplatesPanel() {
+
+  const { data: customersData } = useCustomers();
+  const customers = customersData?.items ?? [];
+  const { data: licensesData } = useLicenses();
+  const licenses = licensesData?.items ?? [];
+  const { data: machinesData } = useMachines();
+  const machines = machinesData?.items ?? [];
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [selected, setSelected] = useState<TemplateId>('license.issued');

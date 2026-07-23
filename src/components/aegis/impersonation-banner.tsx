@@ -5,8 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { UserCog, Clock, X, AlertTriangle } from 'lucide-react';
 import { useAppStore } from '@/stores/app-store';
 import { useMotionPrefs } from './motion-provider';
-import { customers } from '@/lib/mock-data';
-import { auditLogs } from '@/lib/mock-data';
+import { useCustomers } from '@/lib/hooks';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -22,7 +21,7 @@ import { toast } from 'sonner';
  *   - A live countdown timer (default 15 minutes)
  *   - An "End session" button to exit early
  *   - Auto-revert when the timer hits zero
- *   - An audit log entry on start AND end (per §8.5 + §8.9)
+ *   - An audit log entry on start AND end (per §8.5 + §8.9) — via POST /api/v1/audit
  *
  * The banner is intentionally high-contrast and non-dismissible — the
  * admin must always know they're in an impersonated session.
@@ -35,30 +34,32 @@ export function ImpersonationBanner() {
   const { reducedMotion } = useMotionPrefs();
   const [remainingSec, setRemainingSec] = useState(DEFAULT_DURATION_SEC);
 
-  const customer = portalCustomerId ? customers.find((c) => c.id === portalCustomerId) : null;
+  // Fetch the impersonated customer from the API (not mock data).
+  const { data: customerData } = useCustomers({ q: portalCustomerId ?? undefined, page: 1, limit: 1 });
+  const customer = portalCustomerId
+    ? (customerData?.items ?? []).find((c) => c.id === portalCustomerId) ?? null
+    : null;
 
-  // Log the impersonation start (audit-logged per §8.5).
+  // Log impersonation start via the audit API (fire-and-forget).
   useEffect(() => {
     if (mode === 'portal' && portalCustomerId && customer) {
-      auditLogs.unshift({
-        id: `aud_${crypto.randomUUID().slice(0, 12)}`,
-        actorId: 'usr_owner_001',
-        actor: 'Avery Chen',
-        action: 'customer.impersonate',
-        targetType: 'Customer',
-        targetId: portalCustomerId,
-        targetLabel: customer.name ?? customer.email,
-        ip: '203.0.113.42',
-        metadata: {
-          duration_minutes: DEFAULT_DURATION_SEC / 60,
-          reason: 'support_assist',
-          autoRevert: true,
-        },
-        createdAt: new Date().toISOString(),
-      });
+      fetch('/api/v1/audit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'customer.impersonate',
+          targetType: 'Customer',
+          targetId: portalCustomerId,
+          targetLabel: customer.name ?? customer.email,
+          metadata: {
+            duration_minutes: DEFAULT_DURATION_SEC / 60,
+            reason: 'support_assist',
+            autoRevert: true,
+          },
+        }),
+      }).catch(() => {/* fire-and-forget */});
     }
-    // Only log on initial enter, not on every render.
-  }, [mode, portalCustomerId]);
+  }, [mode, portalCustomerId, customer]);
 
   // Countdown timer.
   useEffect(() => {
@@ -70,20 +71,19 @@ export function ImpersonationBanner() {
       setRemainingSec((prev) => {
         if (prev <= 1) {
           clearInterval(id);
-          // Auto-revert — log the end + exit.
+          // Auto-revert — log the end via the audit API + exit.
           if (customer) {
-            auditLogs.unshift({
-              id: `aud_${crypto.randomUUID().slice(0, 12)}`,
-              actorId: 'usr_owner_001',
-              actor: 'Avery Chen',
-              action: 'customer.impersonate_end',
-              targetType: 'Customer',
-              targetId: portalCustomerId,
-              targetLabel: customer.name ?? customer.email,
-              ip: '203.0.113.42',
-              metadata: { reason: 'auto_revert_timer_expired' },
-              createdAt: new Date().toISOString(),
-            });
+            fetch('/api/v1/audit', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                action: 'customer.impersonate_end',
+                targetType: 'Customer',
+                targetId: portalCustomerId,
+                targetLabel: customer.name ?? customer.email,
+                metadata: { reason: 'auto_revert_timer_expired' },
+              }),
+            }).catch(() => {/* fire-and-forget */});
           }
           toast.warning('Impersonation session expired', {
             description: 'Auto-reverted to admin dashboard after 15 minutes',
@@ -98,19 +98,18 @@ export function ImpersonationBanner() {
   }, [mode, portalCustomerId, customer, exitPortal]);
 
   const handleEnd = useCallback(() => {
-    if (customer) {
-      auditLogs.unshift({
-        id: `aud_${crypto.randomUUID().slice(0, 12)}`,
-        actorId: 'usr_owner_001',
-        actor: 'Avery Chen',
-        action: 'customer.impersonate_end',
-        targetType: 'Customer',
-        targetId: portalCustomerId!,
-        targetLabel: customer.name ?? customer.email,
-        ip: '203.0.113.42',
-        metadata: { reason: 'manual_end' },
-        createdAt: new Date().toISOString(),
-      });
+    if (customer && portalCustomerId) {
+      fetch('/api/v1/audit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'customer.impersonate_end',
+          targetType: 'Customer',
+          targetId: portalCustomerId,
+          targetLabel: customer.name ?? customer.email,
+          metadata: { reason: 'manual_end' },
+        }),
+      }).catch(() => {/* fire-and-forget */});
     }
     toast.success('Impersonation session ended');
     exitPortal();

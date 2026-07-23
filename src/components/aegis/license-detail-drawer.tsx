@@ -18,15 +18,8 @@ import {
 } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
-import {
-  licenseById,
-  customerById,
-  productById,
-  policyById,
-  machinesForLicense,
-  auditLogsForTarget,
-  type Machine,
-} from '@/lib/mock-data';
+import { useLicenses, useCustomers, useProducts, usePolicies, useMachines, useAuditLogs } from '@/lib/hooks';
+import { type Machine } from '@/lib/mock-data';
 import { LicenseStatusBadge, MachineLockBadge } from './status-badges';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -49,13 +42,26 @@ export function LicenseDetailDrawer({
   licenseId: string | null;
   onClose: () => void;
 }) {
+  const { data: licensesData } = useLicenses();
+  const licenses = licensesData?.items ?? [];
+  const { data: customersData } = useCustomers();
+  const customers = customersData?.items ?? [];
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+  const { data: machinesData } = useMachines();
+  const machines = machinesData?.items ?? [];
+  const { data: auditData } = useAuditLogs();
+  const auditLogs = auditData?.items ?? [];
+
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState<null | 'ok' | 'fail'>(null);
   const [actionMode, setActionMode] = useState<'renew' | 'transfer' | 'upgrade' | null>(null);
 
-  const license = licenseId ? licenseById(licenseId) : null;
+  const license = licenseId ? licenses.find((l) => l.id === licenseId) : null;
 
   function handleVerify() {
     if (!license) return;
@@ -112,7 +118,7 @@ export function LicenseDetailDrawer({
                   <Grid>
                     <Field label={t('common.customer')}>
                       {(() => {
-                        const c = customerById(license.customerId);
+                        const c = customers.find((c) => c.id === license.customerId);
                         return c ? (
                           <div className="flex items-center gap-2">
                             <span>{c.countryFlag}</span>
@@ -125,10 +131,10 @@ export function LicenseDetailDrawer({
                       })()}
                     </Field>
                     <Field label={t('common.product')}>
-                      {productById(license.productId)?.name ?? '—'}
+                      {products.find((p) => p.id === license.productId)?.name ?? '—'}
                     </Field>
                     <Field label={t('common.policy')}>
-                      {policyById(license.policyId)?.name ?? '—'}
+                      {policies.find((p) => p.id === license.policyId)?.name ?? '—'}
                     </Field>
                     <Field label={t('common.issued')}>
                       <span className="tnum">{formatDate(license.issuedAt, locale)}</span>
@@ -215,10 +221,10 @@ export function LicenseDetailDrawer({
                 <Section
                   title={t('licenses.detail.machineList')}
                   icon={Cpu}
-                  subtitle={`${machinesForLicense(license.id).length} ${t('common.machine').toLowerCase()}`}
+                  subtitle={`${machines.filter((m) => m.licenseId === license.id).length} ${t('common.machine').toLowerCase()}`}
                 >
                   <ul className="space-y-2">
-                    {machinesForLicense(license.id).map((m: Machine) => (
+                    {machines.filter((m) => m.licenseId === license.id).map((m: Machine) => (
                       <li key={m.id} className="flex items-center gap-3 rounded-2xl p-3 bg-[var(--muted)]/50">
                         <MachineLockBadge state={m.lockState} />
                         <div className="flex-1 min-w-0">
@@ -233,7 +239,7 @@ export function LicenseDetailDrawer({
                         </div>
                       </li>
                     ))}
-                    {machinesForLicense(license.id).length === 0 && (
+                    {machines.filter((m) => m.licenseId === license.id).length === 0 && (
                       <li className="text-sm text-[var(--muted-foreground)] py-3 text-center">
                         {t('common.empty')}
                       </li>
@@ -244,7 +250,7 @@ export function LicenseDetailDrawer({
                 {/* Audit trail */}
                 <Section title={t('licenses.detail.auditTrail')} icon={ScrollText}>
                   <ul className="space-y-2">
-                    {auditLogsForTarget('License', license.id).map((log) => (
+                    {auditLogs.filter((a) => a.targetType === 'License' && a.targetId === license.id).map((log) => (
                       <li key={log.id} className="flex items-start gap-3 text-sm">
                         <span className="text-xs tnum text-[var(--muted-foreground)] mt-0.5 shrink-0">
                           {formatRelative(log.createdAt, locale)}
@@ -262,7 +268,7 @@ export function LicenseDetailDrawer({
                         </div>
                       </li>
                     ))}
-                    {auditLogsForTarget('License', license.id).length === 0 && (
+                    {auditLogs.filter((a) => a.targetType === 'License' && a.targetId === license.id).length === 0 && (
                       <li className="text-sm text-[var(--muted-foreground)] py-3 text-center">
                         {t('common.empty')}
                       </li>

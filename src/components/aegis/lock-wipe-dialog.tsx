@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, Eraser, Loader2, ShieldCheck, AlertTriangle, UserCheck } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
-import { machines } from '@/lib/mock-data';
+import { useMachines } from '@/lib/hooks';
 import {
   Dialog,
   DialogContent,
@@ -32,6 +32,9 @@ export function LockWipeDialog({
   machineId: string | null;
   type: 'LOCK' | 'WIPE_LICENSE';
 }) {
+  const { data: machinesData } = useMachines();
+  const machines = machinesData?.items ?? [];
+
   const { t } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [reason, setReason] = useState('');

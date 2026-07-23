@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { motion } from 'framer-motion';
 import { Plus, Loader2, Sparkles } from 'lucide-react';
 import { useLocale } from './locale-provider';
-import { customers, products, policies } from '@/lib/mock-data';
+import { useCustomers, usePolicies, useProducts } from '@/lib/hooks';
 import {
   Dialog,
   DialogContent,
@@ -51,6 +51,13 @@ export function IssueLicenseDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { data: customersData } = useCustomers();
+  const customers = customersData?.items ?? [];
+  const { data: productsData } = useProducts();
+  const products = productsData?.items ?? [];
+  const { data: policiesData } = usePolicies();
+  const policies = policiesData?.items ?? [];
+
   const { t } = useLocale();
   const [submitting, setSubmitting] = useState(false);
 

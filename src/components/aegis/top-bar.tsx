@@ -7,7 +7,7 @@ import { ThemeToggle, LocaleSwitcher } from './theme-toggle';
 import { NotificationCenter } from './notification-center';
 import { useLocale } from './locale-provider';
 import { useAppStore } from '@/stores/app-store';
-import { currentUser, currentOrg } from '@/lib/mock-data';
+import { CURRENT_USER, CURRENT_ORG } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
@@ -86,11 +86,11 @@ export function TopBar() {
           {t(NAV_KEY_FOR_VIEW[view])}
         </h1>
         <Badge variant="outline" className="hidden sm:inline-flex rounded-full border-[var(--border)] text-[var(--muted-foreground)] capitalize">
-          {currentOrg.plan}
+          {CURRENT_ORG.plan}
         </Badge>
       </div>
 
-      {/* Search — opens the command palette (Cmd+K / Ctrl+K) */}
+      {/* Search — opens the command palette (Cmd+K on macOS / Ctrl+K elsewhere) */}
       <button
         onClick={openPalette}
         className="hidden lg:flex items-center gap-3 w-72 h-10 rounded-full bg-[var(--accent)] border border-transparent ps-4 pe-3 text-sm text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--foreground)] transition-colors"
@@ -99,7 +99,7 @@ export function TopBar() {
         <Search className="size-4" />
         <span className="flex-1 text-start">{t('common.search')}…</span>
         <kbd className="hidden xl:inline-flex items-center gap-0.5 rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)] font-mono">
-          ⌘K
+          {typeof navigator !== 'undefined' && navigator.platform?.includes('Mac') ? '⌘' : 'Ctrl'} K
         </kbd>
       </button>
 
@@ -125,11 +125,11 @@ export function TopBar() {
         <DropdownMenuTrigger asChild>
           <button className="flex items-center gap-2 h-10 ps-1 pe-3 rounded-full hover:bg-[var(--accent)] transition-colors">
             <span className="size-8 rounded-full bg-gradient-to-br from-[#0074E4] to-[#0B5BB5] text-white grid place-items-center font-display font-bold text-sm">
-              {currentUser.name.split(' ').map((n) => n[0]).join('')}
+              {CURRENT_USER.name.split(' ').map((n) => n[0]).join('')}
             </span>
             <span className="hidden sm:flex flex-col items-start leading-tight">
-              <span className="text-sm font-medium">{currentUser.name}</span>
-              <span className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">{currentUser.role}</span>
+              <span className="text-sm font-medium">{CURRENT_USER.name}</span>
+              <span className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">{CURRENT_USER.role}</span>
             </span>
             <ChevronDown className="size-4 text-[var(--muted-foreground)] hidden sm:inline" />
           </button>
@@ -137,8 +137,8 @@ export function TopBar() {
         <DropdownMenuContent align="end" className="rounded-2xl min-w-[240px] p-2">
           <DropdownMenuLabel className="rounded-xl">
             <div className="flex flex-col">
-              <span className="text-sm font-medium">{currentUser.name}</span>
-              <span className="text-xs text-[var(--muted-foreground)]">{currentUser.email}</span>
+              <span className="text-sm font-medium">{CURRENT_USER.name}</span>
+              <span className="text-xs text-[var(--muted-foreground)]">{CURRENT_USER.email}</span>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />

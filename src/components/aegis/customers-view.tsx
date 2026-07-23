@@ -1,17 +1,13 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Search, Eye, UserCog, Wallet as WalletIcon, KeyRound } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useAppStore } from '@/stores/app-store';
-import {
-  customers,
-  licenses,
-  walletTransactions,
-  type Customer,
-} from '@/lib/mock-data';
+import { useCustomers, useLicenses, useWalletTransactions } from '@/lib/hooks';
+import { type Customer } from '@/lib/mock-data';
 import { formatDate, formatCurrency, formatDateTime } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,17 +29,26 @@ export function CustomersView() {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    if (!query) return customers;
-    const q = query.toLowerCase();
-    return customers.filter((c) =>
-      `${c.email} ${c.name ?? ''} ${c.country} ${c.plan}`.toLowerCase().includes(q)
-    );
-  }, [query]);
+  // Server-side list with search filter — replaces the old `customers` array + client-side filter.
+  const { data, isLoading } = useCustomers({ q: query || undefined, page: 1, limit: 100 });
+  const pageItems: Customer[] = data?.items ?? [];
+  const total = data?.meta?.total ?? 0;
 
-  const selected = selectedId ? customers.find((c) => c.id === selectedId) : null;
-  const selectedLicenses = selected ? licenses.filter((l) => l.customerId === selected.id) : [];
-  const selectedTxns = selected ? walletTransactions.filter((w) => w.customerId === selected.id) : [];
+  // All licenses (used for per-customer counts + the detail drawer's licenses section).
+  // There is no per-customer licenses endpoint yet, so we fetch once and filter client-side.
+  const { data: licenseData } = useLicenses({ page: 1, limit: 100 });
+  const allLicenses = licenseData?.items ?? [];
+
+  // Wallet transactions scoped to the selected customer.
+  const { data: txnData } = useWalletTransactions({
+    customerId: selectedId ?? undefined,
+    page: 1,
+    limit: 100,
+  });
+
+  const selected = selectedId ? pageItems.find((c) => c.id === selectedId) ?? null : null;
+  const selectedLicenses = selected ? allLicenses.filter((l) => l.customerId === selected.id) : [];
+  const selectedTxns = selected ? (txnData?.items ?? []) : [];
 
   return (
     <div className="space-y-4">
@@ -58,9 +63,13 @@ export function CustomersView() {
           />
         </div>
         <div className="text-xs text-[var(--muted-foreground)] tnum">
-          {t('customers.count', { count: filtered.length })}
+          {t('customers.count', { count: total })}
         </div>
       </div>
+
+      {isLoading && (
+        <div className="surface-card p-8 text-center text-[var(--muted-foreground)]">Loading…</div>
+      )}
 
       <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto scroll-soft">
@@ -76,8 +85,8 @@ export function CustomersView() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((customer, i) => {
-                const customerLicenses = licenses.filter((l) => l.customerId === customer.id);
+              {pageItems.map((customer, i) => {
+                const customerLicenses = allLicenses.filter((l) => l.customerId === customer.id);
                 return (
                   <motion.tr
                     key={customer.id}

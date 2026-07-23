@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
-import { licenses, auditLogs, type LicenseStatus } from '@/lib/mock-data';
+import { useAuditLogs, useLicenses } from '@/lib/hooks';
+import { type LicenseStatus } from '@/lib/mock-data';
 import { LicenseStatusBadge } from './status-badges';
 import { Badge } from '@/components/ui/badge';
 import { formatDateTime } from '@/lib/format';
@@ -55,6 +56,10 @@ const TRANSITIONS: Record<LicenseStatus, LicenseStatus[]> = {
 };
 
 export function LicenseLifecycleView() {
+  const { data: licensesData } = useLicenses();
+  const licenses = licensesData?.items ?? [];
+  const { data: auditData } = useAuditLogs();
+  const auditLogs = auditData?.items ?? [];
   const { locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [selectedLicenseId, setSelectedLicenseId] = useState(licenses[0]?.id ?? '');
