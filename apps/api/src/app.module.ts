@@ -67,9 +67,9 @@ import { AuditInterceptor } from './audit/audit.interceptor';
     // ── Background jobs (BullMQ) ────────────────────────────────────────
     // Per §6: "BullMQ (@nestjs/bullmq) — expiry sweeps, webhook retries,
     // email dispatch, usage rollups."
-    BullModule.forRoot as any({
+    BullModule.forRoot({
       connection: {
-        url: process.env.REDIS_URL ?? 'redis://localhost:6379', connection: process.env.REDIS_URL ? undefined : { maxRetriesPerRequest: 1 },
+        url: process.env.REDIS_URL ?? 'redis://localhost:6379',
       },
     }),
 
