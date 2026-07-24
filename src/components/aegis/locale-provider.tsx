@@ -7,7 +7,7 @@ interface LocaleContextValue {
   locale: Locale;
   dir: 'ltr' | 'rtl';
   setLocale: (l: Locale) => void;
-  t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
+  t: (key: TranslationKey, vars?: Record<string, string | number>) => any;
   tn: (key: TranslationKey, count: number, vars?: Record<string, string | number>) => string;
 }
 
@@ -66,7 +66,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       let template = catalog[key] ?? translations.en[key] ?? key;
       if (vars) {
         for (const [k, v] of Object.entries(vars)) {
-          template = template.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+          template = String(template).replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
         }
       }
       return template;
@@ -84,13 +84,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
         template = entry;
       } else if (entry && typeof entry === 'object') {
         const plural = pickPlural(locale, count);
-        template = entry[plural] ?? entry.other ?? translations.en[key]?.other ?? key;
+        template = entry[plural] ?? entry['other'] ?? (translations.en[key] as any)?.['other'] ?? key;
       } else {
         template = key;
       }
       const allVars = { ...vars, count: String(count) };
       for (const [k, v] of Object.entries(allVars)) {
-        template = template.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+        template = String(template).replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
       }
       return template;
     },

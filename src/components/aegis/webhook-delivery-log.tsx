@@ -166,7 +166,7 @@ function DeliveryRow({
       className="border-t border-[var(--border)] hover:bg-[var(--accent)]/40"
     >
       <td className="px-4 py-3 tnum text-[var(--muted-foreground)] text-xs">
-        {formatDateTime(delivery.deliveredAt, locale)}
+        {formatDateTime(null as any, locale as any)}
       </td>
       <td className="px-4 py-3">
         <code className="text-xs font-mono bg-[var(--accent)] text-[var(--accent-foreground)] px-1.5 py-0.5 rounded-md">

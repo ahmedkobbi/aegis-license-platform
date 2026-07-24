@@ -46,7 +46,7 @@ interface Session {
   lastActiveAt: string;
   createdAt: string;
   isCurrent: boolean;
-  authMethod: 'passkey' | 'totp' | 'password';
+  authMethod: 'passkey' | 'totp' | 'password' | 'device_grant';
 }
 
 const MOCK_SESSIONS: Session[] = [

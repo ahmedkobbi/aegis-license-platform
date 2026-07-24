@@ -16,7 +16,7 @@ import { isFeatureAvailable } from '@/lib/env';
  */
 export async function GET() {
   const requestId = generateRequestId();
-  const checks: Record<string, { status: string; latencyMs?: number }> = {};
+  const checks: Record<string, any> = {};
 
   // ── Database probe ────────────────────────────────────────────────────
   try {

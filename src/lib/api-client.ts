@@ -57,7 +57,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   // Auto-generate Idempotency-Key for every mutating request (per §10).
   if (idempotencyKey) {
     headers['idempotency-key'] = idempotencyKey;
-  } else if (method !== 'GET' && method !== 'HEAD') {
+  } else if (method !== 'GET') {
     headers['idempotency-key'] = crypto.randomUUID();
   }
 
@@ -91,9 +91,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         details: { issues: parsed.error.issues },
       });
     }
-    return parsed.data;
+    return parsed.data as T;
   }
-  return data;
+  return data as T;
 }
 
 // ── Schemas ────────────────────────────────────────────────────────────
@@ -105,7 +105,7 @@ export const ActivationResponseSchema = z.object({
   entitlements: z.object({
     seats: z.number().optional(),
     features: z.array(z.string()).optional(),
-    limits: z.record(z.number()).optional(),
+    limits: z.record(z.string(), z.number()).optional(),
   }),
   nextHeartbeatBy: z.string(),
   license: z.object({
@@ -131,7 +131,7 @@ export const HeartbeatResponseSchema = z.object({
 
 export const api = {
   // Health
-  health: () => request<{ status: string; signingPublicKey: string }>('/health' as never, {}).catch(() => null),
+  health: () => request<{ status: string; signingPublicKey: string }>('/health', {}).catch(() => null),
 
   // Licenses
   activate: (body: { licenseKey: string; fingerprint: string; machineName: string; os: string; appVersion: string }, idempotencyKey?: string) =>

@@ -5,7 +5,8 @@ import { motion } from 'framer-motion';
 import { Heart, TrendingDown, AlertCircle, CheckCircle2, Activity, Brain, ArrowRight } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
-import { computeHealthScores, computeChurnPredictions, type HealthScore, type ChurnPrediction } from '@/lib/health-score';
+// Health scores + churn predictions are fetched via API hooks (TanStack Query)
+// The computation functions are server-side only (src/lib/health-score.ts).
 // API hooks — in production these replace the direct computation imports.
 import { useHealthScores, useChurnPredictions } from '@/lib/hooks';
 import { formatCurrency, formatNumber } from '@/lib/format';
@@ -28,8 +29,8 @@ export function CustomerIntelligenceView() {
     return () => clearTimeout(id);
   }, [tab]);
 
-  const healthScores = useMemo(() => computeHealthScores(), []);
-  const churnPredictions = useMemo(() => computeChurnPredictions(), []);
+  const { data: healthScores } = useHealthScores();
+  const { data: churnPredictions } = useChurnPredictions();
 
   const healthyCount = healthScores.filter((h) => h.state === 'healthy').length;
   const atRiskCount = healthScores.filter((h) => h.state === 'at_risk').length;

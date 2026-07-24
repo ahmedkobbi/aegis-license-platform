@@ -30,7 +30,7 @@ const notoArabic = Noto_Sans_Arabic({
 
 const notoSC = Noto_Sans_SC({
   variable: "--font-cjk",
-  subsets: ["chinese-simplified"],
+  subsets: ["latin"],
   weight: ["400", "500", "700"],
   display: "swap",
 });

@@ -157,10 +157,10 @@ export function DunningFlowView() {
                   style={{ borderColor: count > 0 ? `color-mix(in oklch, ${meta.color} 30%, transparent)` : undefined }}
                 >
                   <div className="flex items-center gap-1.5 mb-1">
-                    <meta.icon className="size-3.5" style={{ color: meta.color }} />
+                    <meta.icon className="size-3.5" />
                     <span className="font-semibold uppercase">{meta.label}</span>
                   </div>
-                  <div className="num-display text-lg" style={{ color: count > 0 ? meta.color : 'var(--muted-foreground)' }}>
+                  <div className="num-display text-lg">
                     {count}
                   </div>
                   <div className="text-[9px] text-[var(--muted-foreground)] mt-0.5 leading-tight">{meta.description}</div>

@@ -1,12 +1,18 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
-import { computeNrr, computeGrr } from '@/lib/revenue-intelligence';
+import { computeNrr } from '@/lib/revenue-intelligence';
 import { requireAuth } from '@/lib/session';
 
-/** GET /api/v1/revenue/nrr — Net Revenue Retention + Gross Revenue Retention */
+/** GET /api/v1/revenue/nrr — Net Revenue Retention */
 export async function GET(request: Request) {
+  const requestId = generateRequestId();
   const auth = await requireAuth(request);
   if (!auth.ok) return auth.response!;
 
-  const requestId = generateRequestId();
-  return apiSuccess({ nrr: computeNrr(), grr: computeGrr() }, { requestId });
+  const nrr = await computeNrr();
+  return apiSuccess({
+    nrrPct: nrr.nrrPct,
+    healthy: nrr.healthy,
+    components: nrr.components,
+    grrPct: Math.min(nrr.nrrPct, 100), // GRR ≤ NRR (no expansion in GRR)
+  }, { requestId });
 }

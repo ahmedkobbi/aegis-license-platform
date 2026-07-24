@@ -116,7 +116,7 @@ export function IssueLicenseDialog({
       setSubmitting(false);
       onOpenChange(false);
       toast.success(t('licenses.issueDialog.success'), {
-        description: `Certificate signed (EdDSA / Ed25519) — activation ID: ${result.activationId}`,
+        description: `Certificate signed (EdDSA / Ed25519) — activation ID: ${(result as any)?.activationId ?? 'unknown'}`,
       });
     } catch (e) {
       setSubmitting(false);

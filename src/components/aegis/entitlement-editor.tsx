@@ -219,7 +219,7 @@ export function EntitlementOverrideEditor() {
 
                 {/* Source badge */}
                 <div className="shrink-0 flex items-center gap-1.5">
-                  <scopeMeta.icon className="size-3.5" style={{ color: scopeMeta.color }} />
+                  <scopeMeta.icon className="size-3.5" />
                   <span className="text-xs text-[var(--muted-foreground)]">{scopeMeta.label}</span>
                 </div>
 

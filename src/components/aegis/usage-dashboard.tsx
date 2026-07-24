@@ -122,13 +122,13 @@ export function UsageDashboard() {
           spark={timeSeries.map((d) => d.count).slice(-14)}
         />
         <StatCard
-          label="Metered features"
+          label={"Metered features" as any}
           value={String(meteredFlags.length)}
           icon={Gauge}
           accent="default"
         />
         <StatCard
-          label="Approaching limit"
+          label={"Approaching limit" as any}
           value={String(customersApproaching)}
           deltaPct={-8.2}
           deltaLabel="overview.kpi.delta.week"
@@ -136,7 +136,7 @@ export function UsageDashboard() {
           accent="warning"
         />
         <StatCard
-          label="Over limit"
+          label={"Over limit" as any}
           value={String(customersOverLimit)}
           icon={AlertTriangle}
           accent="default"

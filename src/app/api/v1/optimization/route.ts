@@ -1,5 +1,5 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
-import { computeUsage } from '@/lib/entitlements';
+import { computeUsage, flagByKey } from '@/lib/entitlements';
 import { computeHealthScore } from '@/lib/health-score';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
@@ -22,10 +22,9 @@ const PLAN_PRICES: Record<string, number> = {
 };
 
 export async function GET(request: Request) {
+  const requestId = generateRequestId();
   const auth = await requireAuth(request);
   if (!auth.ok) return auth.response!;
-
-  const requestId = generateRequestId();
 
   const customers = await db.customer.findMany({
     include: {
@@ -38,11 +37,12 @@ export async function GET(request: Request) {
     },
   });
 
-  const recommendations = customers
-    .map((c) => {
+  // computeHealthScore is now async — use Promise.all
+  const recommendations = await Promise.all(
+    customers.map(async (c) => {
       const custLicenses = c.licenses;
       const activeLicenses = custLicenses.filter((l) => l.status === 'ACTIVE' || l.status === 'TRIAL');
-      const health = computeHealthScore(c.id);
+      const health = await computeHealthScore(c.id);
       const recs: Array<{
         type: 'upsell' | 'downsell' | 'training' | 'retention';
         title: string;
@@ -118,15 +118,17 @@ export async function GET(request: Request) {
         healthScore: health.score,
         recommendations: recs,
       };
-    })
-    .filter((r) => r.recommendations.length > 0);
+    }),
+  );
+
+  const filtered = recommendations.filter((r) => r.recommendations.length > 0);
 
   const summary = {
-    totalRecommendations: recommendations.reduce((s, r) => s + r.recommendations.length, 0),
-    upsellOpportunities: recommendations.filter((r) => r.recommendations.some((rec) => rec.type === 'upsell')).length,
-    downsellOpportunities: recommendations.filter((r) => r.recommendations.some((rec) => rec.type === 'downsell')).length,
-    atRiskCustomers: recommendations.filter((r) => r.recommendations.some((rec) => rec.type === 'retention')).length,
-    estimatedUpsellMrr: recommendations.reduce((s, r) => {
+    totalRecommendations: filtered.reduce((s, r) => s + r.recommendations.length, 0),
+    upsellOpportunities: filtered.filter((r) => r.recommendations.some((rec) => rec.type === 'upsell')).length,
+    downsellOpportunities: filtered.filter((r) => r.recommendations.some((rec) => rec.type === 'downsell')).length,
+    atRiskCustomers: filtered.filter((r) => r.recommendations.some((rec) => rec.type === 'retention')).length,
+    estimatedUpsellMrr: filtered.reduce((s, r) => {
       const upsell = r.recommendations.find((rec) => rec.type === 'upsell');
       if (!upsell) return s;
       const match = upsell.impact.match(/\+(\d+)\/mo/);
@@ -134,7 +136,7 @@ export async function GET(request: Request) {
     }, 0),
   };
 
-  return apiSuccess({ recommendations, summary }, { requestId });
+  return apiSuccess({ recommendations: filtered, summary }, { requestId });
 }
 
 function formatPrice(cents: number): string {

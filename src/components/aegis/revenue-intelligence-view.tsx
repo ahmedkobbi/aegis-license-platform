@@ -34,14 +34,9 @@ import {
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { StatCard } from './stat-card';
-import {
-  computeRevenueSummary,
-  computeMrrTrend,
-  computeMonthlyMrrBreakdown,
-  computeNrr,
-  computeCohorts,
-  computeRevenueBySegment,
-} from '@/lib/revenue-intelligence';
+// Revenue intelligence data is fetched via API hooks (TanStack Query)
+// The computation functions are server-side only (src/lib/revenue-intelligence.ts)
+// and are called from the API routes.
 // Import the API hooks — these call the real backend endpoints.
 // In production, these replace the direct computation imports above.
 import {
@@ -72,12 +67,12 @@ export function RevenueIntelligenceView() {
     return () => clearTimeout(id);
   }, []);
 
-  const summary = useMemo(() => computeRevenueSummary(), []);
-  const mrrTrend = useMemo(() => computeMrrTrend(), []);
-  const breakdown = useMemo(() => computeMonthlyMrrBreakdown(), []);
-  const nrrData = useMemo(() => computeNrr(), []);
-  const cohorts = useMemo(() => computeCohorts(), []);
-  const segments = useMemo(() => computeRevenueBySegment(segmentDim), [segmentDim]);
+  // Data fetched via API hooks (TanStack Query) — server-side computation
+  const { data: summary } = useRevenueSummary();
+  const { data: breakdown } = useRevenueWaterfall();
+  const { data: nrrData } = useNrr();
+  const { data: cohorts } = useCohorts();
+  const { data: segments } = useRevenueSegments(segmentDim);
 
   if (loading) {
     return (
@@ -96,33 +91,33 @@ export function RevenueIntelligenceView() {
       {/* ── KPI Row ─────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
-          label="Current MRR"
+          label={'Current MRR' as any}
           value={formatCurrency(summary.currentMrrCents, locale)}
           deltaPct={summary.mrrGrowthRate}
-          deltaLabel="vs last month"
+          deltaLabel={"vs last month" as any}
           icon={DollarSign}
           accent="success"
-          spark={mrrTrend.map((d) => d.mrr)}
+          spark={breakdown.map((d) => d.endingMrrCents)}
         />
         <StatCard
-          label="Annual Run Rate (ARR)"
+          label={'Annual Run Rate (ARR)' as any}
           value={formatCurrency(summary.arrCents, locale)}
           icon={TrendingUp}
           accent="info"
         />
         <StatCard
-          label="Net Revenue Retention"
+          label={'Net Revenue Retention' as any}
           value={`${summary.nrr.toFixed(1)}%`}
           deltaPct={summary.nrr > 100 ? 5.2 : -2.1}
-          deltaLabel={summary.nrr > 100 ? 'Healthy (>100%)' : 'Needs attention (<100%)'}
+          deltaLabel={(summary.nrr > 100 ? 'Healthy (>100%)' : 'Needs attention (<100%)') as any}
           icon={Repeat}
           accent={summary.nrr > 100 ? 'success' : 'warning'}
         />
         <StatCard
-          label="Active Customers"
+          label={'Active Customers' as any}
           value={String(summary.totalActiveCustomers)}
           deltaPct={3.4}
-          deltaLabel="vs last month"
+          deltaLabel={"vs last month" as any}
           icon={Users}
           accent="default"
         />
@@ -221,7 +216,7 @@ export function RevenueIntelligenceView() {
           <h3 className="font-semibold mb-1">MRR Trend (12 months)</h3>
           <p className="text-xs text-[var(--muted-foreground)] mb-4">Monthly recurring revenue over time</p>
           <ResponsiveContainer width="100%" height={240}>
-            <AreaChart data={mrrTrend}>
+            <AreaChart data={breakdown ?? []}>
               <defs>
                 <linearGradient id="mrrGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.3} />

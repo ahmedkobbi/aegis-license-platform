@@ -180,7 +180,7 @@ export function CommandPalette() {
         <CommandPrimitive
           className="flex flex-col"
           loop
-          filter={() => true} // we filter manually for keyword support
+          filter={(() => true) as any} // we filter manually for keyword support
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               (e as unknown as { defaultPrevented: boolean }).defaultPrevented = true;
@@ -223,7 +223,7 @@ export function CommandPalette() {
                         }}
                         className="mt-2 text-xs text-[var(--primary)] hover:underline font-medium"
                       >
-                        Go to {nlqResult.action.params.view} →
+                        Go to {String(nlqResult.action.params.view ?? '')} →
                       </button>
                     )}
                   </div>

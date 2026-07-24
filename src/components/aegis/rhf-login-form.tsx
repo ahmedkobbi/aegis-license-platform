@@ -41,7 +41,7 @@ export function RhfLoginForm({ onSuccess }: { onSuccess?: () => void }) {
     setValue,
     formState: { errors },
   } = useForm<LoginFormData>({
-    resolver: zodResolver(loginSchema),
+    resolver: zodResolver(loginSchema) as any,
     defaultValues: {
       email: 'owner@aegis-demo.io',
       password: 'demo-password',
@@ -93,7 +93,7 @@ export function RhfLoginForm({ onSuccess }: { onSuccess?: () => void }) {
       </div>
 
       {/* RHF + Zod form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
+      <form onSubmit={handleSubmit(onSubmit as any)} className="space-y-3" noValidate>
         <div className="space-y-2">
           <Label htmlFor="rhf-email">Email</Label>
           <Input

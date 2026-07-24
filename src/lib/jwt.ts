@@ -56,12 +56,12 @@ function getSecret(type: 'access' | 'refresh'): Uint8Array {
 async function hmacSha256(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
-    key as BufferSource,
+    key as unknown as BufferSource,
     { name: 'HMAC', hash: 'SHA-256' } as any,
     false,
     ['sign', 'verify'],
   );
-  const sig = await crypto.subtle.sign('HMAC', cryptoKey, data as BufferSource);
+  const sig = await crypto.subtle.sign('HMAC', cryptoKey, data as unknown as BufferSource);
   return new Uint8Array(sig);
 }
 
@@ -95,7 +95,7 @@ export async function signJwt(
   const payloadB64 = base64UrlEncode(TEXT_ENCODER.encode(JSON.stringify(fullPayload)));
   const signingInput = `${headerB64}.${payloadB64}`;
 
-  const signature = await hmacSha256(getSecret(payload.type), TEXT_ENCODER.encode(signingInput) as BufferSource);
+  const signature = await hmacSha256(getSecret(payload.type), TEXT_ENCODER.encode(signingInput));
   const sigB64 = base64UrlEncode(signature);
 
   return { token: `${signingInput}.${sigB64}`, jti, exp: fullPayload.exp };
@@ -130,19 +130,19 @@ export async function verifyJwt(token: string, expectedType: 'access' | 'refresh
   }
 
   // Verify signature using constant-time comparison
-  const expectedSig = await hmacSha256(getSecret(payload.type), TEXT_ENCODER.encode(signingInput) as BufferSource);
+  const expectedSig = await hmacSha256(getSecret(payload.type), TEXT_ENCODER.encode(signingInput));
   const providedSig = base64UrlDecode(sigB64!);
 
   if (expectedSig.length !== providedSig.length) return null;
   // crypto.subtle.verify is constant-time
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
-    getSecret(payload.type) as BufferSource,
+    getSecret(payload.type) as unknown as BufferSource,
     { name: 'HMAC', hash: 'SHA-256' } as any,
     false,
     ['verify'],
   );
-  const valid = await crypto.subtle.verify('HMAC', cryptoKey, providedSig as BufferSource, TEXT_ENCODER.encode(signingInput) as BufferSource);
+  const valid = await crypto.subtle.verify('HMAC', cryptoKey, providedSig as BufferSource, TEXT_ENCODER.encode(signingInput));
   if (!valid) return null;
 
   // Check type

@@ -99,7 +99,7 @@ export function apiSuccess<T>(
   meta?: ApiSuccess<T>['meta'],
   status = 200
 ): NextResponse {
-  return applySecurityHeaders(NextResponse.json({ data, meta }, { status }));
+  return applySecurityHeaders(NextResponse.json({ data, meta }, { status })) as any;
 }
 
 export function apiError(
@@ -128,14 +128,14 @@ export function apiError(
 export function apiValidationError(
   issues: { path: string; message: string }[],
   requestId?: string
-): NextResponse<ApiError> {
+): NextResponse {
   return apiError('VALIDATION_ERROR', 'Request validation failed', {
     details: { issues },
     requestId,
   });
 }
 
-export function rateLimitResponse(retryAfter: number, requestId?: string): NextResponse<ApiError> {
+export function rateLimitResponse(retryAfter: number, requestId?: string): NextResponse {
   const res = apiError('RATE_LIMITED', 'Too many requests', {
     requestId,
     details: { retryAfter },

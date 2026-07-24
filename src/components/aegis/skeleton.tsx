@@ -23,9 +23,7 @@ export function SkeletonText({ lines = 3, className }: { lines?: number; classNa
       {Array.from({ length: lines }).map((_, i) => (
         <Skeleton
           key={i}
-          className="h-3"
-          // Last line shorter, like real paragraphs.
-          style={i === lines - 1 ? { width: '60%' } : undefined}
+          className={cn('h-3', i === lines - 1 ? 'w-2/3' : 'w-full')}
         />
       ))}
     </div>

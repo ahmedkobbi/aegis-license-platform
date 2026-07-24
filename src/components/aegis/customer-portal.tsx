@@ -377,7 +377,7 @@ function PortalLicenseCard({
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <Field label={t('common.policy' as never)} value={policy?.name ?? '—'} />
-        <Field label={t('common.expires' as never)} value={license.expiresAt ? formatDate(license.expiresAt, locale) : t('common.duration.forever' as never)} />
+        <Field label={t('common.expires' as never)} value={license.expiresAt ? formatDate(license.expiresAt, locale as any) : t('common.duration.forever' as never)} />
         <Field label={t('common.seats' as never)} value={String(machineCount)} />
         <Field label={t('common.features' as never)} value={(license.entitlements.features ?? []).join(', ') || '—'} />
       </div>
@@ -442,7 +442,7 @@ function PortalMachineCard({
         <div className="font-medium truncate">{machine.name}</div>
         <div className="text-xs text-[var(--muted-foreground)] truncate font-mono">{maskKey(machine.fingerprint, 12)}</div>
         <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-          {machine.os} · {t('common.lastSeen' as never)} {formatDateTime(machine.lastSeenAt, locale)}
+          {machine.os} · {t('common.lastSeen' as never)} {formatDateTime(machine.lastSeenAt, locale as any)}
         </div>
       </div>
       <MachineLockBadge state={machine.lockState} />

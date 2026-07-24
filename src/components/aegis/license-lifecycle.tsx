@@ -108,10 +108,10 @@ export function LicenseLifecycleView() {
                   style={{ borderColor: count > 0 ? `color-mix(in oklch, ${meta.color} 30%, transparent)` : undefined }}
                 >
                   <div className="flex items-center gap-2 mb-1">
-                    <meta.icon className="size-4" style={{ color: meta.color }} />
+                    <meta.icon className="size-4" />
                     <span className="text-xs font-semibold uppercase">{state}</span>
                   </div>
-                  <div className="num-display text-xl" style={{ color: count > 0 ? meta.color : 'var(--muted-foreground)' }}>
+                  <div className="num-display text-xl">
                     {count}
                   </div>
                   <div className="text-[10px] text-[var(--muted-foreground)] mt-0.5 leading-tight">{meta.description}</div>

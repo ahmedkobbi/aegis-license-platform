@@ -235,8 +235,8 @@ export function NotificationCenter() {
                         onClick={(e) => {
                           e.stopPropagation();
                           markRead(n.id);
-                          // Navigation would go here via useAppStore().setView(n.cta.view)
-                          toastSuccess(`Opening ${n.cta.view}…`);
+                          // Navigation would go here via useAppStore().setView(n.cta?.view)
+                          toastSuccess(`Opening ${n.cta?.view}…`);
                           setOpen(false);
                         }}
                       >
