@@ -37,6 +37,7 @@ const NAV_KEY_FOR_VIEW: Record<ViewKey, TranslationKey> = {
   sessions: 'nav.settings',
   support: 'nav.support',
   enterprise: 'nav.settings',
+  modules: 'nav.settings',
   settings: 'nav.settings',
 };
 

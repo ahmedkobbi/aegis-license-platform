@@ -19,6 +19,7 @@ export type ViewKey =
   | 'sessions'
   | 'support'
   | 'enterprise'
+  | 'modules'
   | 'settings';
 
 interface AppState {

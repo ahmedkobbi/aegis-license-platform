@@ -18,6 +18,7 @@ import {
   TrendingUp,
   Brain,
   Shield,
+  Box,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -60,6 +61,7 @@ export function Sidebar() {
     { key: 'dunning', label: 'Dunning', icon: CreditCard, group: 'commerce' },
     { key: 'support', label: t('nav.support'), icon: LifeBuoy, group: 'commerce', badge: 3 },
     { key: 'enterprise', label: 'Enterprise', icon: Shield, group: 'system' },
+    { key: 'modules', label: 'Modules', icon: Box, group: 'system', badge: 28 },
     { key: 'settings', label: t('nav.settings'), icon: Settings, group: 'system' },
   ];
 

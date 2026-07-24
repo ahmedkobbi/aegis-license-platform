@@ -49,6 +49,7 @@ model Organization {
   partners          Partner[]
   lifecycleRules    LifecycleRule[]
   sdkTelemetry      SdkTelemetry[]
+  featureModules    FeatureModule[]
 }
 
 model User {
@@ -951,4 +952,32 @@ model WebhookDelivery {
   @@index([endpointId])
   @@index([status])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Feature Module Management — admin-controlled activation/deactivation
+// ---------------------------------------------------------------------------
+
+model FeatureModule {
+  id              String   @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  key             String   // e.g., 'dark-web', 'nft-minting', 'sso', 'passkeys'
+  name            String
+  description     String
+  category        String   // security | billing | intelligence | integration | developer | core
+  icon            String   @default("Box") // lucide icon name
+  enabled         Boolean  @default(false)
+  requiredEnvVars String   @default("[]") // JSON array of env var names
+  dependencies    String   @default("[]") // JSON array of module keys
+  healthStatus    String   @default("unknown") // healthy | degraded | down | unknown
+  healthMessage   String?
+  lastCheckedAt   DateTime?
+  config          String   @default("{}") // JSON: module-specific config
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+  @@index([category])
 }
