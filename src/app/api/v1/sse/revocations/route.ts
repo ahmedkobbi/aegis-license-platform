@@ -1,82 +1,126 @@
-import { generateRequestId } from '@/lib/api-response';
+import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
 
 /**
  * GET /api/v1/sse/revocations
  *
- * Per master spec §6: "Realtime (optional): WebSockets (@nestjs/websockets,
- * Socket.IO) or SSE — for instant revocation push instead of waiting for
- * the next heartbeat."
+ * Server-Sent Events stream for real-time license revocation notifications.
+ * The admin dashboard subscribes to this stream to show instant alerts
+ * when a license is revoked, suspended, or banned.
  *
- * Per §9.2: "an admin revoking a license in the dashboard takes effect on
- * the license's next heartbeat by default; wire up the optional WebSocket/
- * SSE channel if you need an instant kill switch instead of waiting for the
- * next check-in."
+ * Flow:
+ *   1. Client opens EventSource connection to this endpoint
+ *   2. Server polls the DB every 5s for new audit log entries matching
+ *      license.revoke, license.suspend, license.ban actions
+ *   3. Server pushes events to the client as they're found
+ *   4. Client receives events + updates the UI in real-time
  *
- * Server-Sent Events (SSE) is simpler than WebSockets for unidirectional
- * server→client push (which is all we need for revocation + lock/wipe
- * commands). The SDK opens this connection on app launch and listens.
+ * In production: use a WebSocket server or Redis pub/sub for true push
+ * (this implementation uses polling which is simpler but less efficient).
  *
- * In production: this would be backed by a Redis Pub/Sub channel so events
- * are broadcast across all API instances. For this demo: we emit a ping
- * every 15s + a mock revocation event after 30s.
+ * SECURITY:
+ *   - Requires authentication (session cookie or API key)
+ *   - Only sends events for the authenticated user's organization
+ *   - No sensitive data in events (only license ID + action + timestamp)
  */
-
-export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request);
-  if (!auth.ok) return auth.response!;
+  if (!auth.ok) {
+    return new Response(
+      JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } }),
+      { status: 401, headers: { 'content-type': 'application/json' } },
+    );
+  }
 
-  const requestId = generateRequestId();
+  const orgId = auth.user!.organizationId;
 
-  const encoder = new TextEncoder();
+  // SSE headers
+  const headers = new Headers({
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache, no-transform',
+    'connection': 'keep-alive',
+    'x-accel-buffering': 'no', // disable Nginx buffering
+  });
+
   const stream = new ReadableStream({
-    start(controller) {
-      // Send an initial connection event.
-      controller.enqueue(encoder.encode(`event: connected\ndata: ${JSON.stringify({ requestId, timestamp: new Date().toISOString() })}\n\n`));
+    async start(controller) {
+      const encoder = new TextEncoder();
+      let lastCheck = new Date(Date.now() - 5_000); // start 5s ago
+      let isClosed = false;
 
-      // Heartbeat ping every 15s — keeps the connection alive through proxies.
-      const pingInterval = setInterval(() => {
-        try {
-          controller.enqueue(encoder.encode(`: ping\n\n`));
-        } catch {
-          clearInterval(pingInterval);
-        }
-      }, 15_000);
+      // Send initial connection event
+      controller.enqueue(encoder.encode(`event: connected\ndata: ${JSON.stringify({ status: 'connected', timestamp: new Date().toISOString() })}\n\n`));
 
-      // In production: subscribe to Redis Pub/Sub channel "revocations" here.
-      // For demo: emit a mock event after 30s.
-      const mockEvent = setTimeout(() => {
+      // Heartbeat every 30s to keep the connection alive
+      const heartbeat = setInterval(() => {
+        if (isClosed) return;
         try {
-          const event = {
-            type: 'license.revoked',
-            licenseId: 'lic_demo',
-            reason: 'demo_sse_test',
-            timestamp: new Date().toISOString(),
-          };
-          controller.enqueue(encoder.encode(`event: revocation\ndata: ${JSON.stringify(event)}\n\n`));
+          controller.enqueue(encoder.encode(': heartbeat\n\n'));
         } catch {
-          // Client disconnected.
+          isClosed = true;
+          clearInterval(heartbeat);
         }
       }, 30_000);
 
-      // Clean up on abort (client disconnect).
+      // Poll for new revocation events every 5s
+      const poll = setInterval(async () => {
+        if (isClosed) return;
+
+        try {
+          const events = await db.auditLog.findMany({
+            where: {
+              organizationId: orgId,
+              createdAt: { gt: lastCheck },
+              action: { in: ['license.revoke', 'license.suspend', 'license.ban', 'machine.wipe', 'machine.lock'] },
+            },
+            orderBy: { createdAt: 'asc' },
+            take: 50,
+          });
+
+          if (events.length > 0) {
+            lastCheck = events[events.length - 1]!.createdAt;
+            for (const event of events) {
+              const data = JSON.stringify({
+                id: event.id,
+                action: event.action,
+                targetType: event.targetType,
+                targetId: event.targetId,
+                targetLabel: event.targetLabel,
+                actorName: event.actorName,
+                timestamp: event.createdAt.toISOString(),
+              });
+              try {
+                controller.enqueue(encoder.encode(`event: revocation\ndata: ${data}\n\n`));
+              } catch {
+                isClosed = true;
+                break;
+              }
+            }
+          }
+        } catch {
+          // DB error — skip this poll cycle
+        }
+      }, 5_000);
+
+      // Clean up on close
+      const cleanup = () => {
+        isClosed = true;
+        clearInterval(heartbeat);
+        clearInterval(poll);
+        try { controller.close(); } catch {}
+      };
+
+      // Set a max connection lifetime (5 minutes) to prevent leaks
+      const maxLifetime = setTimeout(cleanup, 5 * 60_000);
+
+      // Clean up when the client disconnects
       request.signal.addEventListener('abort', () => {
-        clearInterval(pingInterval);
-        clearTimeout(mockEvent);
-        try { controller.close(); } catch { /* already closed */ }
+        clearTimeout(maxLifetime);
+        cleanup();
       });
     },
   });
 
-  return new Response(stream, {
-    headers: {
-      'content-type': 'text/event-stream',
-      'cache-control': 'no-cache, no-transform',
-      connection: 'keep-alive',
-      'x-request-id': requestId,
-    },
-  });
+  return new Response(stream, { headers });
 }

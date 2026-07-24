@@ -31,11 +31,13 @@ export async function POST() {
   // Generate a Base32 secret (20 bytes per RFC 6238) without modulo bias.
   const secret = generateBase32Secret(20);
 
-  // Store the HASHED secret (never the raw value).
-  const secretHash = createHash('sha256').update(secret).digest('hex');
+  // Store the RAW secret temporarily (prefixed with "raw:") so the verify
+  // endpoint can use it for TOTP verification. Once verified, the secret is
+  // replaced with its SHA-256 hash. If the user never verifies, the raw
+  // secret remains until they re-enroll (or an admin clears it).
   await db.user.update({
     where: { id: USER_ID },
-    data: { totpSecret: secretHash },
+    data: { totpSecret: `raw:${secret}` },
   });
 
   const issuer = 'Aegis';

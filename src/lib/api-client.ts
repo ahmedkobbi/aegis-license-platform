@@ -61,6 +61,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     headers['idempotency-key'] = crypto.randomUUID();
   }
 
+  // CSRF: attach the double-submit token header on all mutating requests.
+  if (method !== 'GET' && typeof document !== 'undefined') {
+    const csrfMatch = document.cookie.match(/(?:^|;\s*)csrf-token=([^;]+)/);
+    if (csrfMatch?.[1]) {
+      headers['x-csrf-token'] = csrfMatch[1];
+    }
+  }
+
   const res = await fetch(`${BASE_PATH}${path}`, {
     method,
     headers,
