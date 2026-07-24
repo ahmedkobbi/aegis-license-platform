@@ -21,24 +21,21 @@ export function CustomerIntelligenceView() {
   const { locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const [tab, setTab] = useState<Tab>('health');
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    setLoading(true);
-    const id = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(id);
-  }, [tab]);
+  const healthQuery = useHealthScores();
+  const churnQuery = useChurnPredictions();
 
-  const { data: healthScores } = useHealthScores();
-  const { data: churnPredictions } = useChurnPredictions();
+  const healthScores = healthQuery.data ?? [];
+  const churnPredictions = churnQuery.data ?? [];
+  const loading = healthQuery.isLoading || churnQuery.isLoading;
 
-  const healthyCount = healthScores.filter((h) => h.state === 'healthy').length;
-  const atRiskCount = healthScores.filter((h) => h.state === 'at_risk').length;
-  const criticalCount = healthScores.filter((h) => h.state === 'critical').length;
-  const highChurnCustomers = churnPredictions.filter((c) => c.riskLevel === 'high').length;
+  const healthyCount = healthScores.filter((h: any) => h.state === 'healthy').length;
+  const atRiskCount = healthScores.filter((h: any) => h.state === 'at_risk').length;
+  const criticalCount = healthScores.filter((h: any) => h.state === 'critical').length;
+  const highChurnCustomers = churnPredictions.filter((c: any) => c.riskLevel === 'high').length;
   const totalMrrAtRisk = churnPredictions
-    .filter((c) => c.riskLevel !== 'low')
-    .reduce((sum, c) => sum + c.estimatedMrrAtRisk, 0);
+    .filter((c: any) => c.riskLevel !== 'low')
+    .reduce((sum: number, c: any) => sum + (c.estimatedMrrAtRisk ?? 0), 0);
 
   if (loading) {
     return (

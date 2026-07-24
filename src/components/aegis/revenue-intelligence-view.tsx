@@ -58,21 +58,22 @@ type SegmentDimension = 'plan' | 'product' | 'geography';
 export function RevenueIntelligenceView() {
   const { t, locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
-  const [loading, setLoading] = useReactState(true);
   const [segmentDim, setSegmentDim] = useReactState<SegmentDimension>('plan');
 
-  useEffect(() => {
-    setLoading(true);
-    const id = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(id);
-  }, []);
-
   // Data fetched via API hooks (TanStack Query) — server-side computation
-  const { data: summary } = useRevenueSummary();
-  const { data: breakdown } = useRevenueWaterfall();
-  const { data: nrrData } = useNrr();
-  const { data: cohorts } = useCohorts();
-  const { data: segments } = useRevenueSegments(segmentDim);
+  const summaryQuery = useRevenueSummary();
+  const breakdownQuery = useRevenueWaterfall();
+  const nrrQuery = useNrr();
+  const cohortsQuery = useCohorts();
+  const segmentsQuery = useRevenueSegments(segmentDim);
+
+  const summary = summaryQuery.data;
+  const breakdown = breakdownQuery.data;
+  const nrrData = nrrQuery.data;
+  const cohorts = cohortsQuery.data;
+  const segments = segmentsQuery.data;
+
+  const loading = summaryQuery.isLoading || breakdownQuery.isLoading;
 
   if (loading) {
     return (
