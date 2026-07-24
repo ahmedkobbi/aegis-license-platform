@@ -1,4 +1,5 @@
 'use client';
+import { authedFetch } from './auth-fetch';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiClientError } from './api-client';
@@ -29,7 +30,7 @@ export function useLicenses(params?: { status?: string; policy?: string; q?: str
       if (params?.q) qs.set('q', params.q);
       if (params?.page) qs.set('page', String(params.page));
       if (params?.limit) qs.set('limit', String(params.limit));
-      const res = await fetch(`/api/v1/licenses?${qs}`);
+      const res = await authedFetch(`/api/v1/licenses?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch licenses: ${res.status}`, res.status);
       const json = await res.json();
       return { items: json.data?.licenses ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: params?.limit ?? 20 } };
@@ -49,7 +50,7 @@ export function useMachines(params?: { lockState?: string; q?: string; page?: nu
       if (params?.q) qs.set('q', params.q);
       if (params?.page) qs.set('page', String(params.page));
       if (params?.limit) qs.set('limit', String(params.limit));
-      const res = await fetch(`/api/v1/machines?${qs}`);
+      const res = await authedFetch(`/api/v1/machines?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch machines: ${res.status}`, res.status);
       const json = await res.json();
       return { items: json.data?.machines ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 20 } };
@@ -68,7 +69,7 @@ export function useCustomers(params?: { q?: string; page?: number; limit?: numbe
       if (params?.q) qs.set('q', params.q);
       if (params?.page) qs.set('page', String(params.page));
       if (params?.limit) qs.set('limit', String(params.limit));
-      const res = await fetch(`/api/v1/customers?${qs}`);
+      const res = await authedFetch(`/api/v1/customers?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch customers: ${res.status}`, res.status);
       const json = await res.json();
       return { items: json.data?.customers ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 20 } };
@@ -91,7 +92,7 @@ export function useAuditLogs(params?: { actor?: string; action?: string; q?: str
       if (params?.to) qs.set('to', params.to);
       if (params?.page) qs.set('page', String(params.page));
       if (params?.limit) qs.set('limit', String(params.limit));
-      const res = await fetch(`/api/v1/audit?${qs}`);
+      const res = await authedFetch(`/api/v1/audit?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch audit logs: ${res.status}`, res.status);
       const json = await res.json();
       return { items: json.data?.logs ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
@@ -106,7 +107,7 @@ export function useOverview() {
   return useQuery({
     queryKey: ['overview'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/overview');
+      const res = await authedFetch('/api/v1/overview');
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch overview: ${res.status}`, res.status);
       const json = await res.json();
       return json.data;
@@ -125,7 +126,7 @@ export function useSupportTickets(params?: { status?: string; page?: number; lim
       if (params?.status) qs.set('status', params.status);
       if (params?.page) qs.set('page', String(params.page));
       if (params?.limit) qs.set('limit', String(params.limit));
-      const res = await fetch(`/api/v1/support/tickets?${qs}`);
+      const res = await authedFetch(`/api/v1/support/tickets?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch tickets: ${res.status}`, res.status);
       const json = await res.json();
       return { items: json.data?.tickets ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
@@ -140,7 +141,7 @@ export function useWalletBalance() {
   return useQuery({
     queryKey: ['wallet', 'balance'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/wallet/balance');
+      const res = await authedFetch('/api/v1/wallet/balance');
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch wallet balance: ${res.status}`, res.status);
       const json = await res.json();
       return json.data;
@@ -157,7 +158,7 @@ export function useWalletTransactions(params?: { customerId?: string; page?: num
       if (params?.customerId) qs.set('customerId', params.customerId);
       if (params?.page) qs.set('page', String(params.page));
       if (params?.limit) qs.set('limit', String(params.limit));
-      const res = await fetch(`/api/v1/wallet/transactions?${qs}`);
+      const res = await authedFetch(`/api/v1/wallet/transactions?${qs}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch transactions: ${res.status}`, res.status);
       const json = await res.json();
       return { items: json.data?.transactions ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
@@ -172,7 +173,7 @@ export function useProducts() {
   return useQuery({
     queryKey: ['products'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/products');
+      const res = await authedFetch('/api/v1/products');
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch products: ${res.status}`, res.status);
       const json = await res.json();
       return { items: json.data?.products ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
@@ -185,7 +186,7 @@ export function usePolicies() {
   return useQuery({
     queryKey: ['policies'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/policies');
+      const res = await authedFetch('/api/v1/policies');
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch policies: ${res.status}`, res.status);
       const json = await res.json();
       return { items: json.data?.policies ?? [], meta: json.meta ?? { total: 0, page: 1, pageSize: 50 } };
@@ -224,7 +225,7 @@ export function useDeactivateLicense() {
 export function useValidateLicense() {
   return useMutation({
     mutationFn: async (body: { licenseKey: string; fingerprint: string }) => {
-      const res = await fetch('/api/v1/validate', {
+      const res = await authedFetch('/api/v1/validate', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -256,7 +257,7 @@ export function useRevenueSummary() {
   return useQuery({
     queryKey: ['revenue', 'summary'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/revenue/summary');
+      const res = await authedFetch('/api/v1/revenue/summary');
       if (!res.ok) throw new Error('Failed to fetch revenue summary');
       const json = await res.json();
       return json.data;
@@ -269,7 +270,7 @@ export function useRevenueWaterfall() {
   return useQuery({
     queryKey: ['revenue', 'waterfall'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/revenue/waterfall');
+      const res = await authedFetch('/api/v1/revenue/waterfall');
       if (!res.ok) throw new Error('Failed to fetch waterfall');
       const json = await res.json();
       return json.data.breakdown;
@@ -282,7 +283,7 @@ export function useNrr() {
   return useQuery({
     queryKey: ['revenue', 'nrr'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/revenue/nrr');
+      const res = await authedFetch('/api/v1/revenue/nrr');
       if (!res.ok) throw new Error('Failed to fetch NRR');
       const json = await res.json();
       return json.data;
@@ -295,7 +296,7 @@ export function useCohorts() {
   return useQuery({
     queryKey: ['revenue', 'cohorts'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/revenue/cohorts');
+      const res = await authedFetch('/api/v1/revenue/cohorts');
       if (!res.ok) throw new Error('Failed to fetch cohorts');
       const json = await res.json();
       return json.data.cohorts;
@@ -308,7 +309,7 @@ export function useRevenueSegments(dimension: 'plan' | 'product' | 'geography') 
   return useQuery({
     queryKey: ['revenue', 'segments', dimension],
     queryFn: async () => {
-      const res = await fetch(`/api/v1/revenue/segments?dimension=${dimension}`);
+      const res = await authedFetch(`/api/v1/revenue/segments?dimension=${dimension}`);
       if (!res.ok) throw new Error('Failed to fetch segments');
       const json = await res.json();
       return json.data.segments;
@@ -323,7 +324,7 @@ export function useHealthScores() {
   return useQuery({
     queryKey: ['health-scores'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/revenue/health');
+      const res = await authedFetch('/api/v1/revenue/health');
       if (!res.ok) throw new Error('Failed to fetch health scores');
       const json = await res.json();
       return json.data.scores;
@@ -336,7 +337,7 @@ export function useChurnPredictions() {
   return useQuery({
     queryKey: ['churn-predictions'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/revenue/churn');
+      const res = await authedFetch('/api/v1/revenue/churn');
       if (!res.ok) throw new Error('Failed to fetch churn predictions');
       const json = await res.json();
       return json.data.predictions;
@@ -352,7 +353,7 @@ export function useEntitlements(customerId: string | null) {
     queryKey: ['entitlements', customerId],
     queryFn: async () => {
       if (!customerId) return null;
-      const res = await fetch(`/api/v1/entitlements/evaluate?customerId=${customerId}`);
+      const res = await authedFetch(`/api/v1/entitlements/evaluate?customerId=${customerId}`);
       if (!res.ok) throw new Error('Failed to fetch entitlements');
       const json = await res.json();
       return json.data.evaluations;
@@ -366,7 +367,7 @@ export function useUsageReport() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (events: Array<{ id: string; customerId: string; feature: string; quantity: number; timestamp: string }>) => {
-      const res = await fetch('/api/v1/usage/report', {
+      const res = await authedFetch('/api/v1/usage/report', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() },
         body: JSON.stringify({ events }),
@@ -385,7 +386,7 @@ export function useCurrentUsage(customerId?: string) {
     queryKey: ['usage', 'current', customerId],
     queryFn: async () => {
       if (!customerId) return null;
-      const res = await fetch(`/api/v1/usage/current?customerId=${customerId}`);
+      const res = await authedFetch(`/api/v1/usage/current?customerId=${customerId}`);
       if (!res.ok) throw new Error('Failed to fetch usage');
       const json = await res.json();
       return json.data;
@@ -401,7 +402,7 @@ export function useAuditLogIntegrity() {
   return useQuery({
     queryKey: ['audit', 'integrity'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/audit/verify');
+      const res = await authedFetch('/api/v1/audit/verify');
       if (!res.ok) throw new Error('Failed to verify audit log');
       const json = await res.json();
       return json.data;
@@ -416,7 +417,7 @@ export function useAnomalies() {
   return useQuery({
     queryKey: ['anomalies'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/anomaly');
+      const res = await authedFetch('/api/v1/anomaly');
       if (!res.ok) throw new Error('Failed to fetch anomalies');
       const json = await res.json();
       return json.data;
@@ -431,7 +432,7 @@ export function useOptimizationRecommendations() {
   return useQuery({
     queryKey: ['optimization'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/optimization');
+      const res = await authedFetch('/api/v1/optimization');
       if (!res.ok) throw new Error('Failed to fetch recommendations');
       const json = await res.json();
       return json.data;
@@ -446,7 +447,7 @@ export function useSdkVersion() {
   return useQuery({
     queryKey: ['sdk', 'version'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/sdk/version');
+      const res = await authedFetch('/api/v1/sdk/version');
       if (!res.ok) throw new Error('Failed to fetch SDK version');
       const json = await res.json();
       return json.data;
@@ -461,7 +462,7 @@ export function useRotateLicenseKey() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (params: { licenseId: string; sunsetDays: number; reason: string }) => {
-      const res = await fetch('/api/v1/licenses/rotate', {
+      const res = await authedFetch('/api/v1/licenses/rotate', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'idempotency-key': crypto.randomUUID() },
         body: JSON.stringify(params),
@@ -480,7 +481,7 @@ export function useRotateLicenseKey() {
 export function useTokenizePii() {
   return useMutation({
     mutationFn: async (params: { value: string; type: 'email' | 'name' | 'ip' | 'phone' }) => {
-      const res = await fetch('/api/v1/privacy?action=tokenize', {
+      const res = await authedFetch('/api/v1/privacy?action=tokenize', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(params),
@@ -497,7 +498,7 @@ export function useHealthCheck() {
   return useQuery({
     queryKey: ['health'],
     queryFn: async () => {
-      const res = await fetch('/api/health');
+      const res = await authedFetch('/api/health');
       if (!res.ok) throw new Error('Health check failed');
       const json = await res.json();
       return json.data;
@@ -513,7 +514,7 @@ export function useApiKeys() {
   return useQuery({
     queryKey: ['api-keys'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/api-keys');
+      const res = await authedFetch('/api/v1/api-keys');
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch API keys: ${res.status}`, res.status);
       const json = await res.json();
       return json.data.apiKeys;
@@ -526,7 +527,7 @@ export function useCreateApiKey() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { name: string; scopes: string[] }) => {
-      const res = await fetch('/api/v1/api-keys', {
+      const res = await authedFetch('/api/v1/api-keys', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
@@ -545,7 +546,7 @@ export function useWebhooks() {
   return useQuery({
     queryKey: ['webhooks'],
     queryFn: async () => {
-      const res = await fetch('/api/v1/webhooks');
+      const res = await authedFetch('/api/v1/webhooks');
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to fetch webhooks: ${res.status}`, res.status);
       const json = await res.json();
       return json.data.webhooks;
@@ -558,7 +559,7 @@ export function useCreateWebhook() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { url: string; events: string[] }) => {
-      const res = await fetch('/api/v1/webhooks', {
+      const res = await authedFetch('/api/v1/webhooks', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
@@ -577,7 +578,7 @@ export function useIssueLicense() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { productId: string; policyId: string; customerId: string; metadata?: Record<string, unknown> }) => {
-      const res = await fetch('/api/v1/licenses', {
+      const res = await authedFetch('/api/v1/licenses', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
@@ -600,7 +601,7 @@ export function useLockWipeMachine() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { machineId: string; type: 'LOCK' | 'UNLOCK' | 'WIPE_LICENSE' | 'FORCE_HEARTBEAT'; reason: string; requiresDualControl?: boolean }) => {
-      const res = await fetch(`/api/v1/admin/machines/${input.machineId}/commands`, {
+      const res = await authedFetch(`/api/v1/admin/machines/${input.machineId}/commands`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ type: input.type, reason: input.reason, requiresDualControl: input.requiresDualControl }),
@@ -622,7 +623,7 @@ export function useSupportAutoRespond() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { ticketId?: string }) => {
-      const res = await fetch('/api/v1/support/auto-respond', {
+      const res = await authedFetch('/api/v1/support/auto-respond', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
@@ -641,7 +642,7 @@ export function useCreateCustomer() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { email: string; name?: string; plan?: string; locale?: string; country?: string; countryFlag?: string }) => {
-      const res = await fetch('/api/v1/customers', {
+      const res = await authedFetch('/api/v1/customers', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
@@ -661,7 +662,7 @@ export function useCreateProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { name: string; slug: string }) => {
-      const res = await fetch('/api/v1/products', {
+      const res = await authedFetch('/api/v1/products', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
@@ -682,7 +683,7 @@ export function useCreatePolicy() {
       durationDays?: number | null; maxActivations?: number; gracePeriodDays?: number; heartbeatHours?: number;
       entitlements?: Record<string, unknown>;
     }) => {
-      const res = await fetch('/api/v1/policies', {
+      const res = await authedFetch('/api/v1/policies', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(input),
@@ -701,7 +702,7 @@ export function useUpdateCustomerLocale() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { customerId: string; locale: 'en' | 'fr' | 'ar' | 'ru' | 'zh-Hans' }) => {
-      const res = await fetch(`/api/v1/customers/${input.customerId}/locale`, {
+      const res = await authedFetch(`/api/v1/customers/${input.customerId}/locale`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ locale: input.locale }),
@@ -719,7 +720,7 @@ export function useUpdateCustomerLocale() {
 export function useWalletExport() {
   return useMutation({
     mutationFn: async (customerId: string) => {
-      const res = await fetch(`/api/v1/wallet/export?customerId=${encodeURIComponent(customerId)}`);
+      const res = await authedFetch(`/api/v1/wallet/export?customerId=${encodeURIComponent(customerId)}`);
       if (!res.ok) throw new ApiClientError('FETCH_ERROR', `Failed to export wallet: ${res.status}`, res.status);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

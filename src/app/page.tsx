@@ -27,6 +27,7 @@ import { RevenueIntelligenceView } from '@/components/aegis/revenue-intelligence
 import { CustomerIntelligenceView } from '@/components/aegis/customer-intelligence-view';
 import { EnterpriseSettingsView } from '@/components/aegis/enterprise-settings-view';
 import { ModuleManagerPanel } from '@/components/aegis/module-manager-panel';
+import { ErrorBoundary } from '@/components/aegis/error-boundary';
 
 export default function Home() {
   const { isAuthenticated, view, mode, portalCustomerId, exitPortal } = useAppStore();
@@ -71,23 +72,23 @@ export default function Home() {
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
               transition={{ duration: 0.18 }}
             >
-              {view === 'overview' && <OverviewView />}
-              {view === 'revenue' && <RevenueIntelligenceView />}
-              {view === 'intelligence' && <CustomerIntelligenceView />}
-              {view === 'licenses' && <LicensesView />}
-              {view === 'lifecycle' && <LicenseLifecycleView />}
-              {view === 'customers' && <CustomersView />}
-              {view === 'machines' && <MachinesView />}
-              {view === 'audit' && <AuditView />}
-              {view === 'wallet' && <WalletView />}
-              {view === 'dunning' && <DunningFlowView />}
-              {view === 'usage' && <UsageDashboard />}
-              {view === 'entitlements' && <EntitlementOverrideEditor />}
-              {view === 'sessions' && <SessionManager />}
-              {view === 'support' && <SupportView />}
-              {view === 'enterprise' && <EnterpriseSettingsView />}
-              {view === 'modules' && <ModuleManagerPanel />}
-              {view === 'settings' && <SettingsView />}
+              {view === 'overview' && <ErrorBoundary viewName="Overview"><OverviewView /></ErrorBoundary>}
+              {view === 'revenue' && <ErrorBoundary viewName="Revenue"><RevenueIntelligenceView /></ErrorBoundary>}
+              {view === 'intelligence' && <ErrorBoundary viewName="Intelligence"><CustomerIntelligenceView /></ErrorBoundary>}
+              {view === 'licenses' && <ErrorBoundary viewName="Licenses"><LicensesView /></ErrorBoundary>}
+              {view === 'lifecycle' && <ErrorBoundary viewName="Lifecycle"><LicenseLifecycleView /></ErrorBoundary>}
+              {view === 'customers' && <ErrorBoundary viewName="Customers"><CustomersView /></ErrorBoundary>}
+              {view === 'machines' && <ErrorBoundary viewName="Machines"><MachinesView /></ErrorBoundary>}
+              {view === 'audit' && <ErrorBoundary viewName="Audit"><AuditView /></ErrorBoundary>}
+              {view === 'wallet' && <ErrorBoundary viewName="Wallet"><WalletView /></ErrorBoundary>}
+              {view === 'dunning' && <ErrorBoundary viewName="Dunning"><DunningFlowView /></ErrorBoundary>}
+              {view === 'usage' && <ErrorBoundary viewName="Usage"><UsageDashboard /></ErrorBoundary>}
+              {view === 'entitlements' && <ErrorBoundary viewName="Entitlements"><EntitlementOverrideEditor /></ErrorBoundary>}
+              {view === 'sessions' && <ErrorBoundary viewName="Sessions"><SessionManager /></ErrorBoundary>}
+              {view === 'support' && <ErrorBoundary viewName="Support"><SupportView /></ErrorBoundary>}
+              {view === 'enterprise' && <ErrorBoundary viewName="Enterprise"><EnterpriseSettingsView /></ErrorBoundary>}
+              {view === 'modules' && <ErrorBoundary viewName="Modules"><ModuleManagerPanel /></ErrorBoundary>}
+              {view === 'settings' && <ErrorBoundary viewName="Settings"><SettingsView /></ErrorBoundary>}
             </motion.div>
           </AnimatePresence>
         </main>

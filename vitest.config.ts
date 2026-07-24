@@ -6,7 +6,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts'],
-    exclude: ['tests/e2e/**', 'tests/load/**', 'node_modules/**'],
+    exclude: ['tests/e2e/**', 'tests/load/**', 'node_modules/**', '.next/**'],
     coverage: {
       provider: 'v8',
       include: ['src/lib/**/*.ts', 'src/app/api/**/*.ts'],

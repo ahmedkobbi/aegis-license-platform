@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Monitor,
@@ -12,12 +13,14 @@ import {
   Trash2,
   ShieldCheck,
   Fingerprint,
+  Loader2,
 } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { authedFetch } from '@/lib/auth-fetch';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -49,14 +52,6 @@ interface Session {
   authMethod: 'passkey' | 'totp' | 'password' | 'device_grant';
 }
 
-const MOCK_SESSIONS: Session[] = [
-  { id: 'ses_001', deviceType: 'browser', deviceName: 'MacBook Pro 14"', os: 'macOS 15.2', browser: 'Chrome 131', ip: '203.0.113.42', location: 'Singapore', flag: '🇸🇬', lastActiveAt: new Date().toISOString(), createdAt: new Date(Date.now() - 2 * 3600_000).toISOString(), isCurrent: true, authMethod: 'passkey' },
-  { id: 'ses_002', deviceType: 'desktop', deviceName: 'Atlas Desktop App', os: 'Windows 11 Pro', browser: 'Electron 32', ip: '203.0.113.42', location: 'Singapore', flag: '🇸🇬', lastActiveAt: new Date(Date.now() - 15 * 60_000).toISOString(), createdAt: new Date(Date.now() - 5 * 86400_000).toISOString(), isCurrent: false, authMethod: 'device_grant' },
-  { id: 'ses_003', deviceType: 'mobile', deviceName: 'iPhone 16 Pro', os: 'iOS 18.2', browser: 'Safari', ip: '203.0.113.43', location: 'Singapore', flag: '🇸🇬', lastActiveAt: new Date(Date.now() - 3 * 3600_000).toISOString(), createdAt: new Date(Date.now() - 7 * 86400_000).toISOString(), isCurrent: false, authMethod: 'passkey' },
-  { id: 'ses_004', deviceType: 'browser', deviceName: 'Workstation', os: 'Ubuntu 24.04', browser: 'Firefox 133', ip: '203.0.113.45', location: 'Singapore', flag: '🇸🇬', lastActiveAt: new Date(Date.now() - 24 * 3600_000).toISOString(), createdAt: new Date(Date.now() - 14 * 86400_000).toISOString(), isCurrent: false, authMethod: 'totp' },
-  { id: 'ses_005', deviceType: 'tablet', deviceName: 'iPad Pro 13"', os: 'iPadOS 18.2', browser: 'Safari', ip: '82.64.12.91', location: 'Paris, France', flag: '🇫🇷', lastActiveAt: new Date(Date.now() - 3 * 86400_000).toISOString(), createdAt: new Date(Date.now() - 21 * 86400_000).toISOString(), isCurrent: false, authMethod: 'passkey' },
-];
-
 const DEVICE_ICONS = {
   desktop: Monitor,
   mobile: Smartphone,
@@ -67,17 +62,63 @@ const DEVICE_ICONS = {
 export function SessionManager() {
   const { locale } = useLocale();
   const { reducedMotion } = useMotionPrefs();
-  const [sessions, setSessions] = useState(MOCK_SESSIONS);
+  const qc = useQueryClient();
+
+  // Fetch real sessions from the API
+  const { data: sessions = [], isLoading } = useQuery<Session[]>({
+    queryKey: ['auth-sessions'],
+    queryFn: async () => {
+      const res = await authedFetch('/api/v1/auth/sessions');
+      if (!res.ok) return [];
+      const json = await res.json();
+      // Transform API sessions to the component's Session interface
+      return (json.data?.sessions ?? []).map((s: any) => ({
+        id: s.id,
+        deviceType: s.deviceType ?? 'browser',
+        deviceName: s.deviceName ?? s.userAgent ?? 'Unknown device',
+        os: s.os ?? 'Unknown',
+        browser: s.browser ?? 'Unknown',
+        ip: s.ip ?? 'Unknown',
+        location: s.location ?? 'Unknown',
+        flag: s.flag ?? '🏴',
+        lastActiveAt: s.lastActiveAt ?? s.updatedAt ?? new Date().toISOString(),
+        createdAt: s.createdAt ?? new Date().toISOString(),
+        isCurrent: s.isCurrent ?? false,
+        authMethod: s.authMethod ?? 'password',
+      }));
+    },
+    staleTime: 30_000,
+  });
+
+  const revokeSession = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = await authedFetch(`/api/v1/auth/sessions?id=${sessionId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Failed to revoke session');
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['auth-sessions'] });
+      toast.success('Session revoked');
+    },
+    onError: () => toast.error('Failed to revoke session'),
+  });
+
+  const revokeAll = useMutation({
+    mutationFn: async () => {
+      const res = await authedFetch('/api/bff/auth/logout', { method: 'POST' });
+      if (!res.ok) throw new Error('Failed to log out');
+    },
+    onSuccess: () => {
+      toast.success('Logged out of all sessions');
+      window.location.href = '/login';
+    },
+  });
 
   function revoke(id: string) {
-    setSessions((prev) => prev.filter((s) => s.id !== id));
-    toast.success('Session revoked', { description: 'The device will be signed out on its next request' });
+    revokeSession.mutate(id);
   }
 
-  function revokeAll() {
-    const current = sessions.find((s) => s.isCurrent);
-    setSessions(current ? [current] : []);
-    toast.warning('Logged out everywhere', { description: 'All other sessions have been revoked' });
+  function handleRevokeAll() {
+    revokeAll.mutate();
   }
 
   return (
@@ -97,7 +138,7 @@ export function SessionManager() {
         <Button
           variant="outline"
           className="rounded-full gap-2 text-[var(--destructive)] border-[color-mix(in_oklch,var(--destructive)_30%,transparent)]"
-          onClick={revokeAll}
+          onClick={() => revokeAll.mutate()}
           disabled={sessions.length <= 1}
         >
           <LogOut className="size-4 flip-rtl" />
