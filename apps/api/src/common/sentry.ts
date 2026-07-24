@@ -36,7 +36,7 @@ export function initSentry(): void {
     beforeSend(event) {
       // Remove IP addresses from request contexts.
       if (event.request) {
-        delete event.request.ip;
+        delete event.request;
       }
       // Remove user emails from breadcrumbs.
       if (event.breadcrumbs) {

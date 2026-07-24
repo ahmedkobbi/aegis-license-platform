@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module.js';
+import { PrismaService } from '../prisma/prisma.module';
 
 /**
  * Subscription service — manages Stripe subscription lifecycle.

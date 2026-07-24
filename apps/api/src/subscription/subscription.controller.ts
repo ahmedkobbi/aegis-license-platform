@@ -1,6 +1,6 @@
 import { Controller, Post, Body, Get, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { SubscriptionService } from './subscription.service.js';
+import { SubscriptionService } from './subscription.service';
 
 @ApiTags('Billing')
 @ApiBearerAuth()

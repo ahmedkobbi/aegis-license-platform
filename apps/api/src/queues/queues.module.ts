@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
-import { ExpirySweepProcessor } from './processors/expiry-sweep.processor.js';
-import { WebhookRetryProcessor } from './processors/webhook-retry.processor.js';
-import { EmailDispatchProcessor } from './processors/email-dispatch.processor.js';
-import { UsageRollupProcessor } from './processors/usage-rollup.processor.js';
-import { NotificationsModule } from '../notifications/notifications.module.js';
+import { ExpirySweepProcessor } from './processors/expiry-sweep.processor';
+import { WebhookRetryProcessor } from './processors/webhook-retry.processor';
+import { EmailDispatchProcessor } from './processors/email-dispatch.processor';
+import { UsageRollupProcessor } from './processors/usage-rollup.processor';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 /**
  * Queues module — registers all BullMQ queues + processors.

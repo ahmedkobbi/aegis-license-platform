@@ -14,6 +14,35 @@ import { PrismaClient } from '@prisma/client';
  * re-importing the module.
  */
 
+export class PrismaService extends (PrismaClient as any) implements OnModuleInit {
+  private readonly logger = new Logger(PrismaService.name);
+
+  constructor() {
+    super({
+      log: process.env.NODE_ENV === 'development'
+        ? ['query', 'error', 'warn']
+        : ['error'],
+    });
+  }
+
+  async onModuleInit() {
+    await this.$connect();
+  }
+
+  /**
+   * Run a function inside a DB transaction with serializable isolation.
+   * Used for wallet ledger writes (per §10: "Wallet.balanceCents only
+   * ever changes inside the same DB transaction that inserts the
+   * corresponding WalletTransaction row").
+   */
+  async tx<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+    return this.$transaction(fn, {
+      isolationLevel: 'Serializable',
+      timeout: 10_000,
+    });
+  }
+}
+
 @Global()
 @Module({
   providers: [PrismaService],
@@ -38,31 +67,4 @@ export class PrismaModule implements OnModuleInit, OnModuleDestroy {
  * In production: connection pooling, query logging in dev only,
  * prepared statement caching.
  */
-export class PrismaService extends PrismaClient implements OnModuleInit {
-  private readonly logger = new Logger(PrismaService.name);
 
-  constructor() {
-    super({
-      log: process.env.NODE_ENV === 'development'
-        ? ['query', 'error', 'warn']
-        : ['error'],
-    });
-  }
-
-  async onModuleInit() {
-    await this.$connect();
-  }
-
-  /**
-   * Run a function inside a DB transaction with serializable isolation.
-   * Used for wallet ledger writes (per §10: "Wallet.balanceCents only
-   * ever changes inside the same DB transaction that inserts the
-   * corresponding WalletTransaction row").
-   */
-  async tx<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    return this.$transaction(fn, {
-      isolationLevel: 'Serializable',
-      timeout: 10_000,
-    });
-  }
-}

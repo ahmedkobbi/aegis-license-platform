@@ -1,7 +1,7 @@
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { PrismaService } from '../prisma/prisma.module.js';
+import { PrismaService } from '../../prisma/prisma.module';
 
 /**
  * Expiry sweep processor — per master spec §6:

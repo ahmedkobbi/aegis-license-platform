@@ -8,7 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Observable, tap } from 'rxjs';
 import type { FastifyRequest } from 'fastify';
-import { AuditService } from './audit.service.js';
+import { AuditService } from './audit.service';
 
 /**
  * Audit interceptor — automatically logs every route decorated with

@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Delete, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { DlqService } from './dlq.service.js';
-import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
+import { DlqService } from './dlq.service';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 
 /**
  * DLQ controller — admin endpoints for dead-lettered webhook deliveries.

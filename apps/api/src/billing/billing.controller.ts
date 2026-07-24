@@ -1,8 +1,8 @@
 import { Controller, Post, Headers, Ip, Req, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
-import { StripeWebhookService } from './stripe-webhook.service.js';
-import { NowpaymentsService } from './nowpayments.service.js';
+import { StripeWebhookService } from './stripe-webhook.service';
+import { NowpaymentsService } from './nowpayments.service';
 
 /**
  * Billing controller — inbound webhook receivers.

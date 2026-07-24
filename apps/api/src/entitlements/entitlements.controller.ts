@@ -1,8 +1,8 @@
 import { Controller, Get, Post, Body, Query, UseGuards, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { EntitlementsService } from './entitlements.service.js';
-import { UsageService } from './usage.service.js';
-import { UsageReportDto } from '../dto/auth.dto.js';
+import { EntitlementsService } from './entitlements.service';
+import { UsageService } from './usage.service';
+import { UsageReportDto } from '../dto/auth.dto';
 
 @ApiTags('Entitlements')
 @Controller('v1')

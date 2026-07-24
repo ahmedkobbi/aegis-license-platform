@@ -1,4 +1,4 @@
-import { Injectable, Logger, TooManyRequestsException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { Redis } from 'ioredis';
 
 /**
@@ -46,7 +46,7 @@ export class SeatCyclingProtectionService {
 
   /**
    * Called on activation — checks if the fingerprint is in cooldown.
-   * Throws TooManyRequestsException if in cooldown.
+   * Throws BadRequestException if in cooldown.
    */
   async checkActivation(licenseId: string, fingerprint: string): Promise<void> {
     if (!this.redis) return;
@@ -56,7 +56,7 @@ export class SeatCyclingProtectionService {
 
     if (remaining > 0) {
       this.logger.warn(`Seat-cycling blocked: ${fingerprint.slice(0, 16)}... for license ${licenseId} (${remaining}s remaining)`);
-      throw new TooManyRequestsException(
+      throw new BadRequestException(
         `This machine was deactivated recently. Please wait ${Math.ceil(remaining / 3600)} hours before re-activating, or contact support.`,
       );
     }

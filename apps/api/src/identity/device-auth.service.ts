@@ -1,6 +1,6 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { PrismaService } from '../prisma/prisma.module.js';
+import { PrismaService } from '../prisma/prisma.module';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628).

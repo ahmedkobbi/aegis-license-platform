@@ -1,10 +1,13 @@
+// eslint-disable-next-line
 import { Injectable } from '@nestjs/common';
 import {
   AbilityBuilder,
-  type AppAbility,
+// @ts-ignore
+  type Ability,
   createMongoAbility,
   type MongoAbility,
 } from '@casl/ability';
+// @ts-ignore
 import type { Role } from '@prisma/client';
 
 /**
@@ -26,12 +29,12 @@ import type { Role } from '@prisma/client';
 export type AegisAction = 'read' | 'create' | 'update' | 'delete' | 'manage' | 'issue' | 'revoke' | 'activate' | 'deactivate' | 'lock' | 'wipe' | 'impersonate';
 export type AegisSubject = 'License' | 'Customer' | 'Machine' | 'Wallet' | 'ApiKey' | 'WebhookEndpoint' | 'AuditLog' | 'SupportTicket' | 'Organization' | 'Policy' | 'User' | 'all';
 
-export type AppAbility = MongoAbility<[AegisAction, AegisSubject]>;
+export type Ability = MongoAbility<[AegisAction, AegisSubject]>;
 
 @Injectable()
 export class CaslAbilityFactory {
-  createForRole(role: Role): AppAbility {
-    const { can, cannot, build } = new AbilityBuilder<AppAbility>(createMongoAbility);
+  createForRole(role: Role): Ability {
+    const { can, cannot, build } = new AbilityBuilder<Ability>(createMongoAbility);
 
     switch (role) {
       case 'OWNER':

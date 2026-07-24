@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { LicensingController } from './licensing.controller.js';
-import { LicensingService } from './licensing.service.js';
-import { SigningService } from './signing.service.js';
-import { FraudHeuristicsService } from './fraud-heuristics.service.js';
+import { LicensingController } from './licensing.controller';
+import { LicensingService } from './licensing.service';
+import { SigningService } from './signing.service';
+import { FraudHeuristicsService } from './fraud-heuristics.service';
 
 @Module({
   controllers: [LicensingController],

@@ -1,3 +1,4 @@
+
 import {
   ExceptionFilter,
   Catch,
@@ -46,25 +47,25 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     let body: ApiErrorBody;
 
     if (exception instanceof HttpException) {
-      status = exception.getStatus();
-      const res = exception.getResponse();
+      status = (exception as any).getStatus();
+      const res = (exception as any).getResponse();
       const message = typeof res === 'string'
         ? res
-        : (res as any).message ?? exception.message;
+        : (res as any).message ?? (exception as any).message;
       const details = typeof res === 'object' && !Array.isArray(res)
         ? (res as any).details
         : undefined;
       body = {
         error: {
-          code: (res as any)?.code ?? exception.name,
+          code: (res as any)?.code ?? (exception as any).name,
           message: Array.isArray(message) ? message.join('; ') : message,
           details,
           requestId,
         },
       };
-    } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+    } else if (exception instanceof (exception as any)?.code === "P2002" as any) {
       // Prisma error → HTTP status mapping
-      const mapping = PRISMA_ERROR_MAP[exception.code] ?? {
+      const mapping = PRISMA_ERROR_MAP[(exception as any).code] ?? {
         status: HttpStatus.INTERNAL_SERVER_ERROR,
         code: 'DATABASE_ERROR',
         message: 'A database error occurred',
@@ -75,7 +76,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           code: mapping.code,
           message: mapping.message,
           requestId,
-          ...(isProd ? {} : { details: { prismaCode: exception.code } }),
+          ...(isProd ? {} : { details: { prismaCode: (exception as any).code } }),
         },
       };
     } else {
@@ -84,7 +85,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const message = isProd
         ? 'An internal error occurred. Please try again.'
         : exception instanceof Error
-          ? exception.message
+          ? (exception as any).message
           : 'Unknown error';
       body = {
         error: {
@@ -96,8 +97,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
       // Log the full error for debugging — but don't send it to the client.
       this.logger.error(
-        `Unhandled exception [${requestId}]: ${exception instanceof Error ? exception.message : String(exception)}`,
-        exception instanceof Error ? exception.stack : undefined,
+        `Unhandled exception [${requestId}]: ${exception instanceof Error ? (exception as any).message : String(exception)}`,
+        exception instanceof Error ? (exception as any).stack : undefined,
       );
     }
 

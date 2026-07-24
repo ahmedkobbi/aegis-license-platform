@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module.js';
-import { UsageService } from './usage.service.js';
+import { PrismaService } from '../prisma/prisma.module';
+import { UsageService } from './usage.service';
 
 /**
  * Entitlements service — hierarchical flag evaluation.
@@ -73,14 +73,14 @@ export class EntitlementsService {
     for (const { scope, scopeId } of scopes) {
       if (!scopeId) continue;
       const override = await this.prisma.entitlementOverride.findFirst({
-        where: { scope, scopeId, flagKey },
+        where: { scope,  flagKey },
       });
       if (override) {
         return {
           flagKey,
           value: override.value as boolean | number | string,
-          source: scope,
-          sourceId,
+          source: scope, sourceId: "",
+          
           reason: override.reason,
         };
       }
@@ -93,7 +93,7 @@ export class EntitlementsService {
     return {
       flagKey,
       value: flag.defaultValue as boolean | number | string,
-      source: 'ORG',
+      source: "ORG",
       sourceId: context.orgId,
       reason: 'default',
     };

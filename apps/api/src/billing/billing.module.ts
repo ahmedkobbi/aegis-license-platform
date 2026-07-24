@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { BillingController } from './billing.controller.js';
-import { StripeWebhookService } from './stripe-webhook.service.js';
-import { NowpaymentsService } from './nowpayments.service.js';
-import { WalletService } from './wallet.service.js';
-import { DunningService } from './dunning.service.js';
+import { BillingController } from './billing.controller';
+import { StripeWebhookService } from './stripe-webhook.service';
+import { NowpaymentsService } from './nowpayments.service';
+import { WalletService } from './wallet.service';
+import { DunningService } from './dunning.service';
 
 @Module({
   controllers: [BillingController],

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module.js';
+import { PrismaService } from '../prisma/prisma.module';
 
 /**
  * Audit service — writes immutable, append-only log entries.

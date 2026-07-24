@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module.js';
-import { AuditService } from '../audit/audit.service.js';
+import { PrismaService } from '../prisma/prisma.module';
+import { AuditService } from '../audit/audit.service';
 import { createHash } from 'node:crypto';
 
 /**

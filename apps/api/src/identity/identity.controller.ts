@@ -2,8 +2,8 @@ import { Body, Controller, Post, Headers, Ip, UseGuards, Req } from '@nestjs/com
 import { ApiTags, ApiOperation, ApiResponse, ApiHeader } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { FastifyRequest } from 'fastify';
-import { IdentityService } from './identity.service.js';
-import { LoginDto, LoginTotpDto, RefreshDto, SignupDto } from '../dto/auth.dto.js';
+import { IdentityService } from './identity.service';
+import { LoginDto, LoginTotpDto, RefreshDto, SignupDto } from '../dto/auth.dto';
 
 /**
  * Identity controller — auth endpoints.

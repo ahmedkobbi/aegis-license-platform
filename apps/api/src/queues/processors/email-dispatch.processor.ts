@@ -1,7 +1,7 @@
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { EmailService } from '../notifications/email.service.js';
+import { EmailService } from '../../notifications/email.service';
 
 /**
  * Email dispatch processor — per master spec §6:
@@ -32,7 +32,7 @@ export class EmailDispatchProcessor extends WorkerHost {
 
     this.logger.log(`Email dispatch: ${template} → ${to} (locale: ${locale})`);
 
-    await this.email.sendTransactional({
+    await this.email.send({
       to,
       template,
       locale,

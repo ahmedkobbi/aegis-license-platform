@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { NotificationsService } from './notifications.service.js';
-import { WebhookDispatcherService } from './webhook-dispatcher.service.js';
-import { EmailService } from './email.service.js';
+import { NotificationsService } from './notifications.service';
+import { WebhookDispatcherService } from './webhook-dispatcher.service';
+import { EmailService } from './email.service';
 
 @Module({
   providers: [NotificationsService, WebhookDispatcherService, EmailService],
-  exports: [NotificationsService, EmailService],
+  exports: [NotificationsService, EmailService, WebhookDispatcherService],
 })
 export class NotificationsModule {}

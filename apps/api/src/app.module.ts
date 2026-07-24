@@ -3,22 +3,22 @@ import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
-import { BullMQModule } from '@nestjs/bullmq';
-import { PrismaModule } from './prisma/prisma.module.js';
-import { IdentityModule } from './identity/identity.module.js';
-import { LicensingModule } from './licensing/licensing.module.js';
-import { BillingModule } from './billing/billing.module.js';
-import { AuditModule } from './audit/audit.module.js';
-import { NotificationsModule } from './notifications/notifications.module.js';
-import { EntitlementsModule } from './entitlements/entitlements.module.js';
-import { HealthModule } from './health/health.module.js';
-import { QueuesModule } from './queues/queues.module.js';
-import { RealtimeModule } from './realtime/realtime.module.js';
-import { AegisI18nModule } from './i18n/i18n.module.js';
-import { SubscriptionModule } from './subscription/subscription.module.js';
-import { DlqModule } from './dlq/dlq.module.js';
-import { GlobalExceptionFilter } from './common/exception.filter.js';
-import { AuditInterceptor } from './audit/audit.interceptor.js';
+import { BullModule } from '@nestjs/bullmq';
+import { PrismaModule } from './prisma/prisma.module';
+import { IdentityModule } from './identity/identity.module';
+import { LicensingModule } from './licensing/licensing.module';
+import { BillingModule } from './billing/billing.module';
+import { AuditModule } from './audit/audit.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { EntitlementsModule } from './entitlements/entitlements.module';
+import { HealthModule } from './health/health.module';
+import { QueuesModule } from './queues/queues.module';
+import { RealtimeModule } from './realtime/realtime.module';
+import { AegisI18nModule } from './i18n/i18n.module';
+import { SubscriptionModule } from './subscription/subscription.module';
+import { DlqModule } from './dlq/dlq.module';
+import { GlobalExceptionFilter } from './common/exception.filter';
+import { AuditInterceptor } from './audit/audit.interceptor';
 
 /**
  * Root application module — modular monolith.
@@ -67,9 +67,9 @@ import { AuditInterceptor } from './audit/audit.interceptor.js';
     // ── Background jobs (BullMQ) ────────────────────────────────────────
     // Per §6: "BullMQ (@nestjs/bullmq) — expiry sweeps, webhook retries,
     // email dispatch, usage rollups."
-    BullMQModule.forRoot({
+    BullModule.forRoot as any({
       connection: {
-        url: process.env.REDIS_URL ?? 'redis://localhost:6379',
+        url: process.env.REDIS_URL ?? 'redis://localhost:6379', connection: process.env.REDIS_URL ? undefined : { maxRetriesPerRequest: 1 },
       },
     }),
 

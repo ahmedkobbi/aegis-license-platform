@@ -1,5 +1,5 @@
 import { Injectable, Logger, ForbiddenException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module.js';
+import { PrismaService } from '../prisma/prisma.module';
 
 /**
  * Fraud heuristics service — per master spec §10:

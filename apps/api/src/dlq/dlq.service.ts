@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module.js';
+import { PrismaService } from '../prisma/prisma.module';
 
 /**
  * DLQ service — manages dead-lettered webhook deliveries.

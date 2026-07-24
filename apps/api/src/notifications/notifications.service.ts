@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { EmailService } from './email.service.js';
-import { WebhookDispatcherService } from './webhook-dispatcher.service.js';
+import { EmailService } from './email.service';
+import { WebhookDispatcherService } from './webhook-dispatcher.service';
 
 /**
  * Notifications service — central dispatch for transactional emails +
@@ -57,7 +57,7 @@ export class NotificationsService {
     ];
 
     if (EMAIL_EVENTS.includes(params.event) && params.customerEmail) {
-      void this.email.sendTransactional({
+      void this.email.send({
         to: params.customerEmail,
         template: params.event,
         locale: params.customerLocale ?? 'en',

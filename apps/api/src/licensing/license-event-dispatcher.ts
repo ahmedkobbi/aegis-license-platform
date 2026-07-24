@@ -1,7 +1,7 @@
 import { Injectable, Logger, forwardRef, Inject } from '@nestjs/common';
-import { RealtimeGateway } from '../realtime/realtime.gateway.js';
-import { NotificationsService } from '../notifications/notifications.service.js';
-import { AuditService } from '../audit/audit.service.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AuditService } from '../audit/audit.service';
 
 /**
  * License event dispatcher — wires the licensing service to:

@@ -1,9 +1,9 @@
 import { Body, Controller, Post, Headers, Ip, UseGuards, Param, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
-import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
-import { LicensingService } from './licensing.service.js';
-import { ActivateLicenseDto, HeartbeatDto, DeactivateDto, ValidateDto, IssueCommandDto } from '../dto/auth.dto.js';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { LicensingService } from './licensing.service';
+import { ActivateLicenseDto, HeartbeatDto, DeactivateDto, ValidateDto, IssueCommandDto } from '../dto/auth.dto';
 
 /**
  * Licensing controller — the hot-path endpoints.

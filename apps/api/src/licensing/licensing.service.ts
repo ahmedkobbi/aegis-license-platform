@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException, ConflictException, ForbiddenException, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { PrismaService } from '../prisma/prisma.module.js';
-import { SigningService, type LicenseCertificatePayload } from './signing.service.js';
-import { AuditService } from '../audit/audit.service.js';
-import type { ActivateLicenseDto, HeartbeatDto, ValidateDto } from '../dto/auth.dto.js';
+import { PrismaService } from '../prisma/prisma.module';
+import { SigningService, type LicenseCertificatePayload } from './signing.service';
+import { AuditService } from '../audit/audit.service';
+import type { ActivateLicenseDto, HeartbeatDto, ValidateDto } from '../dto/auth.dto';
 
 /**
  * Licensing service — the core licensing engine.

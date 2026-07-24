@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module.js';
-import { DlqController } from './dlq.controller.js';
-import { DlqService } from './dlq.service.js';
+import { PrismaService } from '../prisma/prisma.module';
+import { DlqController } from './dlq.controller';
+import { DlqService } from './dlq.service';
 
 /**
  * Dead-letter queue module — per master spec §8.11:

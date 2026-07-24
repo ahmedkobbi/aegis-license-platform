@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.module.js';
-import { AuditService } from '../audit/audit.service.js';
-import { WalletService } from './wallet.service.js';
+import { PrismaService } from '../prisma/prisma.module';
+import { AuditService } from '../audit/audit.service';
+import { WalletService } from './wallet.service';
 import Stripe from 'stripe';
 
 /**

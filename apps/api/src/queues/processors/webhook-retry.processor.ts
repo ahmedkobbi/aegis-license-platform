@@ -1,7 +1,7 @@
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { WebhookDispatcherService } from '../notifications/webhook-dispatcher.service.js';
+import { WebhookDispatcherService } from '../../notifications/webhook-dispatcher.service';
 
 /**
  * Webhook retry processor — per master spec §6:
