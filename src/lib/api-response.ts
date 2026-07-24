@@ -98,7 +98,7 @@ export function apiSuccess<T>(
   data: T,
   meta?: ApiSuccess<T>['meta'],
   status = 200
-): NextResponse<ApiSuccess<T>> {
+): NextResponse {
   return applySecurityHeaders(NextResponse.json({ data, meta }, { status }));
 }
 
@@ -110,7 +110,7 @@ export function apiError(
     requestId?: string;
     status?: number;
   }
-): NextResponse<ApiError> {
+): NextResponse {
   const status = opts?.status ?? ERROR_CODE_HTTP_STATUS[code] ?? 500;
   return applySecurityHeaders(NextResponse.json(
     {

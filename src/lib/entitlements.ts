@@ -481,10 +481,19 @@ export function computeRollups(): UsageRollup[] {
 
 // ── Helper lookups ─────────────────────────────────────────────────────
 
-// Import customers at the top to avoid circular-dep issues — it's a
-// static import, but we keep the function below lazy-safe by not
-// using customers at module-eval time (only inside functions).
-import { customers as allCustomers } from './mock-data';
+// ── DB-backed customer lookup (replaces mock-data import) ──────────────
+// This function is async — callers must await it. For the synchronous
+// getApproachingLimitCustomers below, we use a fallback name lookup.
+
+export async function getCustomerById(customerId: string): Promise<{ id: string; name: string | null; email: string } | null> {
+  // Lazy import to avoid circular dependency
+  const { db } = await import('./db');
+  const customer = await db.customer.findUnique({
+    where: { id: customerId },
+    select: { id: true, name: true, email: true },
+  });
+  return customer;
+}
 
 export function flagByKey(key: string): FeatureFlag | undefined {
   return featureFlags.find((f) => f.key === key);
@@ -520,10 +529,10 @@ export function getApproachingLimitCustomers(): { customer: { id: string; name: 
     if (rollup.state === 'normal') continue;
     const flag = flagByKey(rollup.feature);
     if (!flag) continue;
-    const customer = allCustomers.find((c) => c.id === rollup.customerId);
-    if (!customer) continue;
+    // We don't have a sync DB lookup — use the customer ID as the name fallback.
+    // The caller can enrich with real names via getCustomerById() if needed.
     result.push({
-      customer: { id: customer.id, name: customer.name ?? customer.email },
+      customer: { id: rollup.customerId, name: rollup.customerId },
       flag,
       rollup,
     });

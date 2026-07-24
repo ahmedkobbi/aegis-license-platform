@@ -41,7 +41,7 @@ export async function hashPassword(password: string): Promise<string> {
 
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
-    TEXT_ENCODER.encode(password),
+    TEXT_ENCODER.encode(password) as BufferSource,
     { name: 'PBKDF2' },
     false,
     ['deriveBits'],
@@ -50,7 +50,7 @@ export async function hashPassword(password: string): Promise<string> {
   const hash = await crypto.subtle.deriveBits(
     {
       name: 'PBKDF2',
-      salt,
+      salt: salt as BufferSource,
       iterations: ITERATIONS,
       hash: 'SHA-256',
     },
@@ -98,7 +98,7 @@ export async function verifyPassword(password: string, storedHash: string): Prom
 
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
-    TEXT_ENCODER.encode(password),
+    TEXT_ENCODER.encode(password) as BufferSource,
     { name: 'PBKDF2' },
     false,
     ['deriveBits'],
@@ -106,7 +106,7 @@ export async function verifyPassword(password: string, storedHash: string): Prom
 
   const computedHash = new Uint8Array(
     await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+      { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
       keyMaterial,
       expectedHash.length * 8,
     ),

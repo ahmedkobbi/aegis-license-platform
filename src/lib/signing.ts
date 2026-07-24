@@ -1,5 +1,4 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
-import { getDevEnv } from './env';
 
 /**
  * License signing service — per master spec §10:
@@ -20,8 +19,7 @@ let cachedKeyPair: { publicKey: Uint8Array; privateKey: Uint8Array } | null = nu
 
 function getKeyPair() {
   if (cachedKeyPair) return cachedKeyPair;
-  const env = getDevEnv();
-  const seedHex = env.AEGIS_SIGNING_SEED ?? '0'.repeat(64);
+  const seedHex = process.env.AEGIS_SIGNING_SEED ?? '0'.repeat(64);
 
   // SECURITY: Reject all-zeros seed — it's a known weak key that anyone can guess.
   // In production, the KMS generates the key; this check catches misconfiguration.
