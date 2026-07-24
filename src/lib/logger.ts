@@ -84,19 +84,21 @@ function log(level: LogLevel, message: string, fields?: Record<string, unknown>)
   };
 
   if (process.env.NODE_ENV === 'production') {
-    // Compact JSON for log aggregation
-    process.stdout.write(JSON.stringify(entry) + '\n');
+    // Compact JSON for log aggregation — use console.log (Edge-safe)
+    try { console.log(JSON.stringify(entry)); } catch {}
   } else {
-    // Pretty-print in development
+    // Pretty-print in development — use console.log (Edge-safe)
     const levelColor: Record<LogLevel, string> = {
       trace: '\x1b[90m', debug: '\x1b[36m', info: '\x1b[32m',
       warn: '\x1b[33m', error: '\x1b[31m', fatal: '\x1b[35m',
     };
     const reset = '\x1b[0m';
     const fieldsStr = fields ? ' ' + JSON.stringify(redact(fields)) : '';
-    process.stdout.write(
-      `${levelColor[level]}${level.toUpperCase().padEnd(5)}${reset} [${entry.time}] ${message}${fieldsStr}\n`,
-    );
+    try {
+      console.log(
+        `${levelColor[level]}${level.toUpperCase().padEnd(5)}${reset} [${entry.time}] ${message}${fieldsStr}`,
+      );
+    } catch {}
   }
 }
 

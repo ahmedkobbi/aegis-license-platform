@@ -1,36 +1,17 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { inspectRequest } from './lib/waf';
+import { validateRequest } from './lib/request-validator';
 
 /**
- * CSRF Protection Middleware — Double-Submit Cookie pattern.
+ * Middleware — WAF + CSRF + Request Validation.
  *
- * Per master spec §10: "CSRF protection (double-submit cookie) for the
- * two cookie-based Next.js sessions."
+ * Runs on EVERY request before the route handler:
+ *   1. WAF: SQLi/XSS/path traversal/command injection detection
+ *   2. Request validation: size limits, content-type, origin, methods
+ *   3. CSRF: double-submit cookie on mutating routes
  *
- * How it works:
- *   1. On login, the BFF sets a `csrf-token` cookie (non-httpOnly, so JS can read it)
- *   2. On every mutating request (POST/PUT/PATCH/DELETE), the frontend reads the
- *      cookie and sends the value in the `X-CSRF-Token` header
- *   3. This middleware compares the cookie value to the header value
- *   4. If they don't match (or are missing), the request is rejected with 403
- *
- * Why double-submit instead of synchronizer token?
- *   - No server-side session storage needed (stateless)
- *   - Works with httpOnly auth cookies
- *   - The cookie is NOT a bearer token — it's only useful when paired with the header
- *
- * Exempt routes:
- *   - GET/HEAD/OPTIONS (read-only, no CSRF risk)
- *   - /api/v1/webhooks/* (verified via HMAC signature, not cookies)
- *   - /api/v1/sso/acs (SAML POST, verified via signature)
- *   - /api/v1/scim/* (bearer token auth, not cookies)
- *   - /api/v1/validate, /api/v1/licenses/activate, etc. (SDK endpoints, API-key auth)
- *   - /api/v1/auth/refresh (uses refresh token, not session)
- *   - /api/v1/passkey/* (WebAuthn, not cookie-based)
- *   - /api/oauth/* (device flow, not cookie-based)
- *   - /api/v1/sdk/telemetry (API-key auth)
- *   - /api/health (public)
- *   - /api/v1/cron (secret-protected)
+ * If any check fails, the request is blocked with an appropriate error.
  */
 
 const EXEMPT_PATHS = [
@@ -59,6 +40,7 @@ const EXEMPT_PATHS = [
   '/api/v1/privacy',
   '/api/v1/sdk/version',
   '/api/bff/auth/login',
+  '/api/v1/openapi',
 ];
 
 function isExempt(pathname: string): boolean {
@@ -66,43 +48,89 @@ function isExempt(pathname: string): boolean {
 }
 
 export function middleware(request: NextRequest) {
-  const { method, nextUrl } = request;
+  const { method, nextUrl, headers } = request;
   const pathname = nextUrl.pathname;
 
-  // Only check CSRF on mutating methods
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
-    return NextResponse.next();
+  // ── 1. WAF: Inspect for threats ──────────────────────────────────────
+  const clientIp = headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+  const userAgent = headers.get('user-agent') ?? '';
+
+  // Build headers object for WAF
+  const headersObj: Record<string, string> = {};
+  headers.forEach((value, key) => { headersObj[key] = value; });
+
+  // Get body for inspection (only on POST/PUT/PATCH, capped at 1MB)
+  let bodyForInspection = '';
+  if (method !== 'GET' && method !== 'HEAD') {
+    // Note: we can't read the body in middleware (it's a stream)
+    // The WAF checks URL + headers for threats. Body-level threats
+    // are caught by Zod validation in the route handlers.
   }
 
-  // Skip exempt routes
-  if (isExempt(pathname)) {
-    return NextResponse.next();
-  }
+  const wafResult = inspectRequest(method, nextUrl.toString(), headersObj, bodyForInspection, clientIp);
 
-  // ── Double-Submit Cookie verification ─────────────────────────────────
-  const csrfCookie = request.cookies.get('csrf-token')?.value;
-  const csrfHeader = request.headers.get('x-csrf-token');
-
-  // Both must be present + match
-  if (!csrfCookie || !csrfHeader || csrfCookie !== csrfHeader) {
+  if (wafResult.blocked) {
     return NextResponse.json(
       {
         error: {
-          code: 'CSRF_TOKEN_INVALID',
-          message: 'CSRF token missing or mismatched',
+          code: 'REQUEST_BLOCKED',
+          message: 'Request blocked by security policy',
+          details: { reason: wafResult.reason, category: wafResult.category },
           requestId: crypto.randomUUID(),
         },
       },
-      { status: 403 },
+      { status: wafResult.statusCode },
     );
   }
 
-  return NextResponse.next();
+  // ── 2. Request validation ────────────────────────────────────────────
+  const contentLength = parseInt(headers.get('content-length') ?? '0', 10);
+  const validation = validateRequest(method, pathname, headersObj, contentLength);
+
+  if (!validation.valid) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'REQUEST_REJECTED',
+          message: validation.reason,
+          requestId: crypto.randomUUID(),
+        },
+      },
+      { status: validation.statusCode },
+    );
+  }
+
+  // ── 3. CSRF: Double-submit cookie (mutating routes only) ─────────────
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    if (!isExempt(pathname)) {
+      const csrfCookie = request.cookies.get('csrf-token')?.value;
+      const csrfHeader = headers.get('x-csrf-token');
+
+      if (!csrfCookie || !csrfHeader || csrfCookie !== csrfHeader) {
+        return NextResponse.json(
+          {
+            error: {
+              code: 'CSRF_TOKEN_INVALID',
+              message: 'CSRF token missing or mismatched',
+              requestId: crypto.randomUUID(),
+            },
+          },
+          { status: 403 },
+        );
+      }
+    }
+  }
+
+  // ── 4. Inject request ID for tracing ────────────────────────────────
+  const response = NextResponse.next();
+  const requestId = request.headers.get('x-request-id') ?? crypto.randomUUID();
+  response.headers.set('x-request-id', requestId);
+
+  return response;
 }
 
 export const config = {
   matcher: [
-    // Match all API routes except static assets
     '/api/((?!_next/static|_next/image|favicon.ico).*)',
   ],
 };
