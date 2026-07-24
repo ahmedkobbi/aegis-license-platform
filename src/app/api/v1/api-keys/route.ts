@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET/POST /api/v1/api-keys — list + create API keys
@@ -13,12 +14,11 @@ const CreateSchema = z.object({
   scopes: z.array(z.string()).min(1),
 });
 
-const ORG_ID = 'org_aegis_demo';
 
 export async function GET(request: Request) {
   const requestId = generateRequestId();
   const rows = await db.apiKey.findMany({
-    where: { organizationId: ORG_ID },
+    where: { organizationId: 'org_aegis_demo' },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
 
   const created = await db.apiKey.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: 'org_aegis_demo',
       name: parsed.data.name,
       keyHash,
       keyPrefix: prefix,

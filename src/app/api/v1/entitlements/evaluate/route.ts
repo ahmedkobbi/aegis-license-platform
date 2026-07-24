@@ -3,6 +3,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { evaluateAllEntitlements, evaluateEntitlement } from '@/lib/entitlements';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET /api/v1/entitlements/evaluate?licenseId=X&customerId=Y
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
   }
 
   const context = {
-    orgId: 'org_aegis_demo',
+    orgId: getOrgIdFromAuth(auth),
     planId: `plan_${customer.plan}`,
     customerId: customer.id,
     licenseId: license?.id,

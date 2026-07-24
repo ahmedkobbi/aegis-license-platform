@@ -1,6 +1,7 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET /api/v1/overview
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response!;
   const requestId = generateRequestId();
 
-  const ORG_ID = 'org_aegis_demo';
+  const ORG_ID = getOrgIdFromAuth(auth);
 
   // Parallel aggregates for single-roundtrip performance.
   const [

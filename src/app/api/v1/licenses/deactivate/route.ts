@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { apiSuccess, apiError, apiValidationError, rateLimitResponse, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getRateLimitConfig, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * POST /api/v1/licenses/deactivate

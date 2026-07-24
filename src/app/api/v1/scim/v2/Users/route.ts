@@ -2,6 +2,7 @@ import { apiError, apiSuccess, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * SCIM 2.0 User Provisioning endpoints.
@@ -19,13 +20,12 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * information leakage.
  */
 
-const ORG_ID = 'org_aegis_demo';
 
 async function validateScimToken(request: Request): Promise<boolean> {
   const auth = request.headers.get('authorization');
   if (!auth?.startsWith('Bearer ')) return false;
   const token = auth.slice(7);
-  const sso = await db.sSOConnection.findFirst({ where: { organizationId: ORG_ID, scimEnabled: true } });
+  const sso = await db.sSOConnection.findFirst({ where: { organizationId: 'org_aegis_demo', scimEnabled: true } });
   if (!sso?.scimBearerTokenHash) return false;
   const providedHash = createHash('sha256').update(token).digest('hex');
   // Constant-time comparison via crypto.timingSafeEqual
@@ -79,7 +79,7 @@ export async function GET(request: Request) {
   const count = Math.min(parseInt(url.searchParams.get('count') ?? '100', 10), 500);
   const filter = url.searchParams.get('filter');
 
-  const where = { organizationId: ORG_ID };
+  const where = { organizationId: 'org_aegis_demo' };
   const [total, mappings] = await Promise.all([
     db.sCIMUserMapping.count({ where }),
     db.sCIMUserMapping.findMany({ where, skip: startIndex - 1, take: count, orderBy: { createdAt: 'asc' } }),
@@ -112,13 +112,13 @@ export async function POST(request: Request) {
   const email = body.emails?.[0]?.value ?? body.userName;
   if (!email) return scimError(400, 'Missing email', requestId);
 
-  const existing = await db.sCIMUserMapping.findFirst({ where: { organizationId: ORG_ID, externalId: body.externalId ?? email } });
+  const existing = await db.sCIMUserMapping.findFirst({ where: { organizationId: 'org_aegis_demo', externalId: body.externalId ?? email } });
   if (existing) return scimError(409, `User ${email} already exists`, requestId);
 
   // JIT provision an Aegis user
   const user = await db.user.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: 'org_aegis_demo',
       email,
       passwordHash: '',
       role: 'READONLY',
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
 
   const mapping = await db.sCIMUserMapping.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: 'org_aegis_demo',
       externalId: body.externalId ?? email,
       userId: user.id,
       email,
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
     },
   });
 
-  await db.sSOConnection.updateMany({ where: { organizationId: ORG_ID }, data: { provisionedUsers: { increment: 1 } } });
+  await db.sSOConnection.updateMany({ where: { organizationId: 'org_aegis_demo' }, data: { provisionedUsers: { increment: 1 } } });
 
   return Response.json(userToScim(mapping, user), { status: 201 });
 }

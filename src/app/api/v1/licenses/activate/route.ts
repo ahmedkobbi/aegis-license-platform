@@ -4,6 +4,7 @@ import { apiSuccess, apiError, apiValidationError, rateLimitResponse, generateRe
 import { checkRateLimit, getRateLimitConfig, getIdempotentResponse, storeIdempotentResponse, getClientIp, getUserAgent } from '@/lib/api-middleware';
 import { signLicenseCertificate, getSigningPublicKeyHex } from '@/lib/signing';
 import { db } from '@/lib/db';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * POST /api/v1/licenses/activate

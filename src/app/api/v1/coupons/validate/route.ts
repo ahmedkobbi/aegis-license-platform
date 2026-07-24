@@ -2,6 +2,7 @@ import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * POST /api/v1/coupons/validate
@@ -18,7 +19,6 @@ import { requireAuth } from '@/lib/session';
  * Returns the discounted amount + full validation breakdown.
  */
 
-const ORG_ID = 'org_aegis_demo';
 
 export async function POST(request: Request) {
   const auth = await requireAuth(request);

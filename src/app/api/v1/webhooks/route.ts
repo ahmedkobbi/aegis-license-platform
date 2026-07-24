@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /** GET/POST /api/v1/webhooks — list + create webhook endpoints */
 const CreateSchema = z.object({

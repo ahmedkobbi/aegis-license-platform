@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET/POST /api/v1/tamper-rules
@@ -9,7 +10,6 @@ import { requireAuth } from '@/lib/session';
  * → automatic action (log/warn/lock/wipe). WIPE always requires dual control.
  */
 
-const ORG_ID = 'org_aegis_demo';
 
 const UpdateSchema = z.object({
   id: z.string().optional(),
@@ -25,7 +25,7 @@ const UpdateSchema = z.object({
 export async function GET(request: Request) {
   const requestId = generateRequestId();
   const rules = await db.tamperRule.findMany({
-    where: { organizationId: ORG_ID },
+    where: { organizationId: 'org_aegis_demo' },
     orderBy: { riskScore: 'desc' },
   });
   return apiSuccess({ rules }, { requestId, total: rules.length });
@@ -55,7 +55,7 @@ export async function PUT(request: Request) {
       notes: parsed.data.notes,
     },
     create: {
-      organizationId: ORG_ID,
+      organizationId: 'org_aegis_demo',
       signalType: parsed.data.signalType,
       riskScore: parsed.data.riskScore,
       autoAction: parsed.data.autoAction,
@@ -68,7 +68,7 @@ export async function PUT(request: Request) {
 
   await db.auditLog.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: 'org_aegis_demo',
       actorId: 'usr_owner_001',
       actorName: 'Avery Chen',
       action: 'tamperule.update',

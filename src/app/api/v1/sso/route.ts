@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { validateFetchUrl } from '@/lib/security';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET /api/v1/sso — get the org's SSO connection

@@ -3,6 +3,7 @@ import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { isIpInCidr } from '@/lib/cidr';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET /api/v1/ztna/sessions

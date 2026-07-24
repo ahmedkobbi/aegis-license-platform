@@ -2,6 +2,7 @@ import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET /api/v1/audit
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
   const to = url.searchParams.get('to');
 
   const where = {
-    organizationId: 'org_aegis_demo',
+    organizationId: getOrgIdFromAuth(auth),
     ...(actor && actor !== 'ALL' ? { actorName: { contains: actor } } : {}),
     ...(action && action !== 'ALL' ? { action: { contains: action } } : {}),
     ...(q
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
 
   const log = await db.auditLog.create({
     data: {
-      organizationId: 'org_aegis_demo',
+      organizationId: getOrgIdFromAuth(auth),
       actorId: 'usr_owner_001',
       actorName: 'Avery Chen',
       action: parsed.data.action,

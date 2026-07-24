@@ -3,6 +3,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * POST /api/v1/admin/machines/:machineId/commands
@@ -83,7 +84,7 @@ export async function POST(
 
   await db.auditLog.create({
     data: {
-      organizationId: 'org_aegis_demo',
+      organizationId: getOrgIdFromAuth(auth),
       actorId: 'usr_owner_001',
       actorName: 'Avery Chen',
       action: `machine.${type.toLowerCase()}`,

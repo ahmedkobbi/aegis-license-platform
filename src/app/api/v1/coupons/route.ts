@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET/POST /api/v1/coupons — list + create coupons
@@ -9,7 +10,6 @@ import { requireAuth } from '@/lib/session';
  * time windows, and policy scoping.
  */
 
-const ORG_ID = 'org_aegis_demo';
 
 const CreateSchema = z.object({
   code: z.string().min(3).max(50).regex(/^[A-Z0-9_-]+$/, 'Code must be uppercase alphanumeric/dash/underscore'),
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
   const q = url.searchParams.get('q');
 
   const where = {
-    organizationId: ORG_ID,
+    organizationId: getOrgIdFromAuth(auth),
     ...(active === 'true' ? { active: true } : active === 'false' ? { active: false } : {}),
     ...(q ? { OR: [{ code: { contains: q } }, { description: { contains: q } }] } : {}),
   };
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
 
   const coupon = await db.coupon.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: getOrgIdFromAuth(auth),
       code: parsed.data.code,
       description: parsed.data.description,
       discountType: parsed.data.discountType,
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
 
   await db.auditLog.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: getOrgIdFromAuth(auth),
       actorId: 'usr_owner_001',
       actorName: 'Avery Chen',
       action: 'coupon.create',

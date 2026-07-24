@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET/POST /api/v1/cert-pins
@@ -14,7 +15,6 @@ import { requireAuth } from '@/lib/session';
  * retired (kept in the list for overlap until all SDKs update).
  */
 
-const ORG_ID = 'org_aegis_demo';
 
 const CreateSchema = z.object({
   label: z.string().min(1).max(100),
@@ -26,7 +26,7 @@ const CreateSchema = z.object({
 export async function GET(request: Request) {
   const requestId = generateRequestId();
   const pins = await db.certificatePin.findMany({
-    where: { organizationId: ORG_ID },
+    where: { organizationId: 'org_aegis_demo' },
     orderBy: [{ status: 'asc' }, { pinnedAt: 'desc' }],
   });
   return apiSuccess({ pins }, { requestId, total: pins.length });
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   // New pins are always "staged" first — promotion to "active" is a separate action.
   const pin = await db.certificatePin.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: 'org_aegis_demo',
       label: parsed.data.label,
       publicKeyHash,
       spkiBase64,
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
 
   await db.auditLog.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: 'org_aegis_demo',
       actorId: 'usr_owner_001',
       actorName: 'Avery Chen',
       action: 'certpin.stage',

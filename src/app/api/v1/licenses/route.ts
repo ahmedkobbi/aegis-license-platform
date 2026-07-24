@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET /api/v1/licenses
@@ -149,7 +150,7 @@ export async function POST(request: Request) {
   // Immutable audit trail.
   await db.auditLog.create({
     data: {
-      organizationId: 'org_aegis_demo',
+      organizationId: getOrgIdFromAuth(auth),
       actorId: 'usr_owner_001',
       actorName: 'Avery Chen',
       action: 'license.issue',

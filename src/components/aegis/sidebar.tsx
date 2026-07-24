@@ -19,6 +19,7 @@ import {
   Brain,
   Shield,
   Box,
+  Activity,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -62,6 +63,7 @@ export function Sidebar() {
     { key: 'support', label: t('nav.support'), icon: LifeBuoy, group: 'commerce', badge: 3 },
     { key: 'enterprise', label: 'Enterprise', icon: Shield, group: 'system' },
     { key: 'modules', label: 'Modules', icon: Box, group: 'system', badge: 28 },
+    { key: 'monitoring', label: 'Monitoring', icon: Activity, group: 'system' },
     { key: 'settings', label: t('nav.settings'), icon: Settings, group: 'system' },
   ];
 

@@ -1,5 +1,6 @@
 import { db } from '@/lib/db';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * SCIM 2.0 User Provisioning — single-user operations.
@@ -11,13 +12,12 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * Per RFC 7644. Authenticated via SCIM bearer token.
  */
 
-const ORG_ID = 'org_aegis_demo';
 
 async function validateScimToken(request: Request): Promise<boolean> {
   const auth = request.headers.get('authorization');
   if (!auth?.startsWith('Bearer ')) return false;
   const token = auth.slice(7);
-  const sso = await db.sSOConnection.findFirst({ where: { organizationId: ORG_ID, scimEnabled: true } });
+  const sso = await db.sSOConnection.findFirst({ where: { organizationId: 'org_aegis_demo', scimEnabled: true } });
   if (!sso?.scimBearerTokenHash) return false;
   const providedHash = createHash('sha256').update(token).digest('hex');
   const a = Buffer.from(providedHash, 'hex');
@@ -66,7 +66,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const { id } = await params;
   const mapping = await db.sCIMUserMapping.findUnique({ where: { id } });
-  if (!mapping || mapping.organizationId !== ORG_ID) return scimError(404, 'User not found', requestId);
+  if (!mapping || mapping.organizationId !== 'org_aegis_demo') return scimError(404, 'User not found', requestId);
 
   return Response.json(userToScim(mapping));
 }
@@ -80,7 +80,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   if (!body) return scimError(400, 'Invalid JSON', requestId);
 
   const mapping = await db.sCIMUserMapping.findUnique({ where: { id } });
-  if (!mapping || mapping.organizationId !== ORG_ID) return scimError(404, 'User not found', requestId);
+  if (!mapping || mapping.organizationId !== 'org_aegis_demo') return scimError(404, 'User not found', requestId);
 
   const updated = await db.sCIMUserMapping.update({
     where: { id },
@@ -104,7 +104,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!body) return scimError(400, 'Invalid JSON', requestId);
 
   const mapping = await db.sCIMUserMapping.findUnique({ where: { id } });
-  if (!mapping || mapping.organizationId !== ORG_ID) return scimError(404, 'User not found', requestId);
+  if (!mapping || mapping.organizationId !== 'org_aegis_demo') return scimError(404, 'User not found', requestId);
 
   const data: any = {};
   for (const op of body.Operations ?? []) {
@@ -126,7 +126,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
   const { id } = await params;
   const mapping = await db.sCIMUserMapping.findUnique({ where: { id } });
-  if (!mapping || mapping.organizationId !== ORG_ID) return scimError(404, 'User not found', requestId);
+  if (!mapping || mapping.organizationId !== 'org_aegis_demo') return scimError(404, 'User not found', requestId);
 
   await db.sCIMUserMapping.update({ where: { id }, data: { active: false } });
   if (mapping.userId) {

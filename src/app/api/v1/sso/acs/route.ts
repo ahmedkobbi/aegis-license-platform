@@ -2,6 +2,7 @@ import { apiError, apiSuccess, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { verifySamlResponse } from '@/lib/saml';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * POST /api/v1/sso/acs

@@ -1,6 +1,7 @@
 import { apiSuccess, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * GET /api/v1/sdk/builds
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
 
   const requestId = generateRequestId();
   const builds = await db.sdkBuild.findMany({
-    where: { organizationId: 'org_aegis_demo' },
+    where: { organizationId: getOrgIdFromAuth(auth) },
     orderBy: { createdAt: 'desc' },
   });
   return apiSuccess({ builds }, { requestId, total: builds.length });

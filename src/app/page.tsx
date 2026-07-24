@@ -27,6 +27,7 @@ import { RevenueIntelligenceView } from '@/components/aegis/revenue-intelligence
 import { CustomerIntelligenceView } from '@/components/aegis/customer-intelligence-view';
 import { EnterpriseSettingsView } from '@/components/aegis/enterprise-settings-view';
 import { ModuleManagerPanel } from '@/components/aegis/module-manager-panel';
+import { MonitoringDashboard } from '@/components/aegis/monitoring-dashboard';
 import { ErrorBoundary } from '@/components/aegis/error-boundary';
 
 export default function Home() {
@@ -88,6 +89,7 @@ export default function Home() {
               {view === 'support' && <ErrorBoundary viewName="Support"><SupportView /></ErrorBoundary>}
               {view === 'enterprise' && <ErrorBoundary viewName="Enterprise"><EnterpriseSettingsView /></ErrorBoundary>}
               {view === 'modules' && <ErrorBoundary viewName="Modules"><ModuleManagerPanel /></ErrorBoundary>}
+              {view === 'monitoring' && <ErrorBoundary viewName="Monitoring"><MonitoringDashboard /></ErrorBoundary>}
               {view === 'settings' && <ErrorBoundary viewName="Settings"><SettingsView /></ErrorBoundary>}
             </motion.div>
           </AnimatePresence>

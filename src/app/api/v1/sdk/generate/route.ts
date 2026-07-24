@@ -239,6 +239,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 public class AegisClient {
     private final String apiKey;

@@ -2,6 +2,7 @@ import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { requireAuth } from '@/lib/session';
 import { db } from '@/lib/db';
 import { isFeatureAvailable } from '@/lib/env';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * POST /api/v1/modules/health
@@ -9,7 +10,6 @@ import { isFeatureAvailable } from '@/lib/env';
  * Returns updated healthStatus + healthMessage for each.
  */
 
-const ORG_ID = 'org_aegis_demo';
 const HEALTH_CHECKS: Record<string, () => { status: string; message: string }> = {
   'core-auth': () => ({ status: process.env.JWT_ACCESS_SECRET ? 'healthy' : 'degraded', message: process.env.JWT_ACCESS_SECRET ? 'JWT secrets configured' : 'JWT secrets missing' }),
   'sso-saml': () => ({ status: 'healthy', message: 'SSO config endpoint available' }),
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response!;
 
   const modules = await db.featureModule.findMany({
-    where: { organizationId: ORG_ID, enabled: true },
+    where: { organizationId: getOrgIdFromAuth(auth), enabled: true },
   });
 
   const results: any[] = [];

@@ -2,6 +2,7 @@ import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * POST /api/v1/cert-pins/rotate
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
 
   await db.auditLog.create({
     data: {
-      organizationId: 'org_aegis_demo',
+      organizationId: getOrgIdFromAuth(auth),
       actorId: 'usr_owner_001',
       actorName: 'Avery Chen',
       action: 'certpin.rotate',

@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/session';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /** GET/POST /api/v1/products — list + create products */
 const CreateSchema = z.object({
@@ -9,7 +10,6 @@ const CreateSchema = z.object({
   slug: z.string().min(1),
 });
 
-const ORG_ID = 'org_aegis_demo';
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request);
@@ -22,9 +22,9 @@ export async function GET(request: Request) {
   const offset = (page - 1) * limit;
 
   const [total, rows] = await Promise.all([
-    db.product.count({ where: { organizationId: ORG_ID } }),
+    db.product.count({ where: { organizationId: getOrgIdFromAuth(auth) } }),
     db.product.findMany({
-      where: { organizationId: ORG_ID },
+      where: { organizationId: getOrgIdFromAuth(auth) },
       skip: offset,
       take: limit,
       orderBy: { createdAt: 'desc' },
@@ -56,13 +56,13 @@ export async function POST(request: Request) {
     );
 
   const existing = await db.product.findFirst({
-    where: { organizationId: ORG_ID, slug: parsed.data.slug },
+    where: { organizationId: getOrgIdFromAuth(auth), slug: parsed.data.slug },
   });
   if (existing) return apiError('CONFLICT', 'Product slug already exists', { requestId });
 
   const product = await db.product.create({
     data: {
-      organizationId: ORG_ID,
+      organizationId: getOrgIdFromAuth(auth),
       name: parsed.data.name,
       slug: parsed.data.slug,
     },

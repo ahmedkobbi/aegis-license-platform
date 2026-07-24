@@ -3,6 +3,7 @@ import { apiSuccess, apiError, apiValidationError, rateLimitResponse, generateRe
 import { checkRateLimit, getRateLimitConfig, getClientIp } from '@/lib/api-middleware';
 import { signLicenseCertificate } from '@/lib/signing';
 import { db } from '@/lib/db';
+import { getOrgIdFromAuth } from '@/lib/tenant';
 
 /**
  * POST /api/v1/licenses/heartbeat
