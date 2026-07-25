@@ -21,7 +21,8 @@ export type ViewKey =
   | 'enterprise'
   | 'modules'
   | 'monitoring'
-  | 'settings';
+  | 'settings'
+  | 'profile';
 
 interface AppState {
   // Auth (mock — the real implementation lives in the NestJS API behind passkey/TOTP)

@@ -2,11 +2,17 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Search, Eye, UserCog, Wallet as WalletIcon, KeyRound } from 'lucide-react';
+import { Search, Eye, UserCog, Wallet as WalletIcon, KeyRound, Mail, Lock, AlertTriangle } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useAppStore } from '@/stores/app-store';
-import { useCustomers, useLicenses, useWalletTransactions } from '@/lib/hooks';
+import {
+  useCustomers,
+  useLicenses,
+  useWalletTransactions,
+  useChangeCustomerEmail,
+  useInitiateCustomerPasswordReset,
+} from '@/lib/hooks';
 import { type Customer } from '@/lib/mock-data';
 import { formatDate, formatCurrency, formatDateTime } from '@/lib/format';
 import { Button } from '@/components/ui/button';
@@ -175,6 +181,13 @@ export function CustomersView() {
               </SheetHeader>
 
               <div className="flex-1 overflow-y-auto scroll-soft px-6 py-5 space-y-6">
+                {/* Profile actions — owner-only operations on this customer.
+                    These exist as a separate section because email change
+                    and password reset are *high-risk* actions that require
+                    explicit confirmation. They're not buried in a generic
+                    "edit" form. */}
+                <ProfileActionsSection customerId={selected.id} customerName={selected.name ?? selected.email} currentEmail={selected.email} />
+
                 {/* Wallet */}
                 <section>
                   <div className="flex items-center gap-2 mb-3">
@@ -249,5 +262,203 @@ export function CustomersView() {
         </SheetContent>
       </Sheet>
     </div>
+  );
+}
+
+// ── ProfileActionsSection ───────────────────────────────────────────────
+// Owner-only operations on a customer: change email + initiate password
+// reset. Both are high-risk so they live in their own card with explicit
+// confirmation flows — they're not mixed into a generic "edit customer"
+// form where a misclick could change identity fields.
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+
+function ProfileActionsSection({
+  customerId,
+  customerName,
+  currentEmail,
+}: {
+  customerId: string;
+  customerName: string;
+  currentEmail: string;
+}) {
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [reason, setReason] = useState('');
+
+  const emailMut = useChangeCustomerEmail(customerId);
+  const resetMut = useInitiateCustomerPasswordReset(customerId);
+
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail) && newEmail !== currentEmail;
+
+  const handleEmailChange = () => {
+    if (!emailValid) return;
+    emailMut.mutate(
+      { email: newEmail, reason: reason || undefined },
+      {
+        onSuccess: () => {
+          setEmailOpen(false);
+          setNewEmail('');
+          setReason('');
+        },
+      },
+    );
+  };
+
+  const handleReset = () => {
+    resetMut.mutate(undefined, {
+      onSuccess: () => {
+        setResetOpen(false);
+      },
+    });
+  };
+
+  return (
+    <section>
+      <div className="flex items-center gap-2 mb-3">
+        <div className="size-8 rounded-xl bg-[var(--destructive)]/15 text-[var(--destructive)] grid place-items-center">
+          <Lock className="size-4" />
+        </div>
+        <h3 className="font-semibold">Account Actions</h3>
+      </div>
+
+      <div className="surface-card p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-medium flex items-center gap-1.5">
+              <Mail className="size-3.5 text-[var(--muted-foreground)]" />
+              Email Address
+            </div>
+            <div className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
+              {currentEmail}
+            </div>
+            <p className="text-xs text-[var(--muted-foreground)] mt-1.5">
+              Owner-only — resets email verification.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full gap-1.5 shrink-0"
+            onClick={() => { setNewEmail(''); setReason(''); setEmailOpen(true); }}
+          >
+            <Mail className="size-3.5" />
+            Change
+          </Button>
+        </div>
+
+        <div className="h-px bg-[var(--border)]" />
+
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-medium flex items-center gap-1.5">
+              <KeyRound className="size-3.5 text-[var(--muted-foreground)]" />
+              Password
+            </div>
+            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Send a single-use reset link — owner never sees the new password.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full gap-1.5 shrink-0"
+            onClick={() => setResetOpen(true)}
+          >
+            <Lock className="size-3.5" />
+            Reset
+          </Button>
+        </div>
+      </div>
+
+      {/* Change email dialog */}
+      <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Change customer email</DialogTitle>
+            <DialogDescription>
+              You&apos;re changing <strong>{customerName}</strong>&apos;s email. This affects license delivery, billing, and login.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="cust-new-email" className="text-xs">New email</Label>
+              <Input
+                id="cust-new-email"
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="new@example.com"
+                className="h-10 rounded-xl"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cust-email-reason" className="text-xs">
+                Reason <span className="text-[var(--muted-foreground)]">(optional, recorded in audit log)</span>
+              </Label>
+              <Input
+                id="cust-email-reason"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. customer typo during signup"
+                className="h-10 rounded-xl"
+                maxLength={500}
+              />
+            </div>
+            <div className="rounded-xl bg-[var(--warning)]/10 border border-[var(--warning)]/30 p-2.5 text-xs text-[var(--warning)] flex items-start gap-2">
+              <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />
+              <span>Email verification will be reset. The customer must re-verify before logging in.</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" className="rounded-full" onClick={() => setEmailOpen(false)}>Cancel</Button>
+            <Button
+              className="rounded-full gap-1.5"
+              disabled={!emailValid || emailMut.isPending}
+              onClick={handleEmailChange}
+            >
+              {emailMut.isPending ? 'Changing…' : 'Change Email'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Password reset confirmation */}
+      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Initiate password reset?</DialogTitle>
+            <DialogDescription>
+              A single-use reset link will be emailed to <strong>{currentEmail}</strong>. The link expires in 1 hour.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-xl bg-[var(--surface-2)] p-3 text-xs text-[var(--muted-foreground)] flex items-start gap-2">
+            <Lock className="size-3.5 mt-0.5 shrink-0" />
+            <span>
+              For security, you will not see the new password. The customer chooses it themselves via the reset link.
+            </span>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" className="rounded-full" onClick={() => setResetOpen(false)}>Cancel</Button>
+            <Button
+              className="rounded-full gap-1.5"
+              disabled={resetMut.isPending}
+              onClick={handleReset}
+            >
+              {resetMut.isPending ? 'Sending…' : 'Send Reset Link'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }

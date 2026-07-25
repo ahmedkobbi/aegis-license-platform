@@ -56,6 +56,7 @@ export interface AuthResult {
 // SUPPORT: customers, tickets, impersonation, license extensions
 // READONLY: read-only dashboards + audit
 // DEVELOPER: SDK builds, API keys, webhooks — no customer PII
+// CUSTOMER: self-service portal — own profile only, no admin actions
 
 const ROLE_SCOPES: Record<string, string[]> = {
   OWNER: ['*'],
@@ -64,6 +65,9 @@ const ROLE_SCOPES: Record<string, string[]> = {
   SUPPORT: ['customers:*', 'support:*', 'licenses:read', 'machines:read', 'audit:read', 'licenses:extend', 'machines:lock'],
   READONLY: ['*:read'],
   DEVELOPER: ['sdk:*', 'webhooks:*', 'apikeys:*', 'licenses:read', 'machines:read', 'audit:read', 'entitlements:read'],
+  // CUSTOMER role: only self-service scopes. Cannot list other customers,
+  // cannot access wallet/audit/support endpoints, cannot issue licenses.
+  CUSTOMER: ['profile:read', 'profile:write'],
 };
 
 /**

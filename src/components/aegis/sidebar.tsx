@@ -20,6 +20,7 @@ import {
   Shield,
   Box,
   Activity,
+  UserCircle,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -65,6 +66,7 @@ export function Sidebar() {
     { key: 'modules', label: 'Modules', icon: Box, group: 'system', badge: 28 },
     { key: 'monitoring', label: 'Monitoring', icon: Activity, group: 'system' },
     { key: 'settings', label: t('nav.settings'), icon: Settings, group: 'system' },
+    { key: 'profile', label: 'Profile', icon: UserCircle, group: 'system' },
   ];
 
   const groups: { key: NavItem['group']; label: string }[] = [

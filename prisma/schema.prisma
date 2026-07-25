@@ -58,10 +58,14 @@ model User {
   organization   Organization @relation(fields: [organizationId], references: [id])
   email          String   @unique
   passwordHash   String
+  name           String?  // Owner display name (mutable from /profile)
   role           String   @default("SUPPORT")
+  // For role='CUSTOMER' users: links to their Customer row. Null for staff.
+  customerId     String?
   mfaEnabled     Boolean  @default(false)
   totpSecret     String?
   currentChallenge String?
+  emailVerifiedAt DateTime? // null = unverified; reset whenever email changes
   locale         String   @default("en")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -157,6 +161,11 @@ model Customer {
   organization     Organization @relation(fields: [organizationId], references: [id])
   email            String
   name             String?
+  // Self-service portal credentials. Null = legacy customer without portal
+  // access. Set when the customer signs up via the portal or when an owner
+  // invites them. NEVER returned in API responses (select:false pattern).
+  passwordHash     String?
+  emailVerifiedAt  DateTime? // null = unverified; reset when owner changes email
   plan             String   @default("starter")
   stripeCustomerId String?  @unique
   locale           String   @default("en")
@@ -164,6 +173,7 @@ model Customer {
   countryFlag      String?
   walletBalanceCents Int    @default(0)
   createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
   licenses         License[]
   wallet           Wallet?
   transactions     WalletTransaction[]

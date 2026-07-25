@@ -24,6 +24,7 @@ import {
   CornerDownLeft,
   ArrowUp,
   ArrowDown,
+  UserCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { useAppStore, type ViewKey } from '@/stores/app-store';
@@ -89,6 +90,7 @@ export function CommandPalette() {
       { id: 'nav-wallet', label: t('nav.wallet'), icon: Wallet, group: 'Navigation', run: nav('wallet'), shortcut: 'G W' },
       { id: 'nav-support', label: t('nav.support'), icon: LifeBuoy, group: 'Navigation', run: nav('support'), shortcut: 'G S' },
       { id: 'nav-settings', label: t('nav.settings'), icon: Settings, group: 'Navigation', run: nav('settings'), shortcut: 'G ,' },
+      { id: 'nav-profile', label: 'Profile', icon: UserCircle, group: 'Navigation', run: nav('profile'), shortcut: 'G P', keywords: ['account', 'me', 'password', 'email'] },
 
       // Quick actions
       { id: 'act-issue-license', label: t('licenses.issue'), icon: Plus, group: 'Actions', run: () => { setView('licenses'); close(); setTimeout(() => toastInfoFn('Open the licenses view to issue'), 200); }, keywords: ['new', 'create', 'license'] },

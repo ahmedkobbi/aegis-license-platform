@@ -15,6 +15,7 @@ import { AuditView } from '@/components/aegis/audit-view';
 import { WalletView } from '@/components/aegis/wallet-view';
 import { SupportView } from '@/components/aegis/support-view';
 import { SettingsView } from '@/components/aegis/settings-view';
+import { ProfileView } from '@/components/aegis/profile-view';
 import { CommandPalette } from '@/components/aegis/command-palette';
 import { CustomerPortal } from '@/components/aegis/customer-portal';
 import { ImpersonationBanner } from '@/components/aegis/impersonation-banner';
@@ -91,6 +92,7 @@ export default function Home() {
               {view === 'modules' && <ErrorBoundary viewName="Modules"><ModuleManagerPanel /></ErrorBoundary>}
               {view === 'monitoring' && <ErrorBoundary viewName="Monitoring"><MonitoringDashboard /></ErrorBoundary>}
               {view === 'settings' && <ErrorBoundary viewName="Settings"><SettingsView /></ErrorBoundary>}
+              {view === 'profile' && <ErrorBoundary viewName="Profile"><ProfileView /></ErrorBoundary>}
             </motion.div>
           </AnimatePresence>
         </main>

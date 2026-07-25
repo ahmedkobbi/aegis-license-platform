@@ -40,6 +40,7 @@ const NAV_KEY_FOR_VIEW: Record<ViewKey, TranslationKey> = {
   modules: 'nav.settings',
   monitoring: 'nav.settings',
   settings: 'nav.settings',
+  profile: 'nav.settings',
 };
 
 export function TopBar() {

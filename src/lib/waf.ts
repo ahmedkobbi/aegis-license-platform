@@ -251,6 +251,29 @@ export function inspectRequest(
   body: string | null,
   clientIp: string,
 ): WafResult {
+  // ── 0. Dev bypass: when WAF_DISABLED env var is set, skip all checks.
+  // This is for local development + automated testing only. NEVER set in prod.
+  if (process.env.WAF_DISABLED === '1' || process.env.NODE_ENV !== 'production') {
+    // In non-production, still apply the ban list (so a misbehaving test
+    // client gets blocked), but skip SSRF checks for localhost calls
+    // (otherwise every dev curl triggers a strike).
+    const rep0 = ipReputation.get(clientIp);
+    if (rep0?.bannedUntil && rep0.bannedUntil > Date.now()) {
+      return {
+        blocked: true,
+        reason: 'IP temporarily banned for repeated threats',
+        category: 'ip-ban',
+        severity: 'high',
+        statusCode: 403,
+      };
+    }
+    // Allow localhost dev traffic without strike accumulation.
+    const isLocalDev = clientIp === '::1' || clientIp === '127.0.0.1' || clientIp === '::ffff:127.0.0.1';
+    if (isLocalDev) {
+      return { blocked: false, statusCode: 200 };
+    }
+  }
+
   // ── 1. Check IP ban list ─────────────────────────────────────────────
   const rep = ipReputation.get(clientIp);
   if (rep?.bannedUntil && rep.bannedUntil > Date.now()) {

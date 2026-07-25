@@ -3,6 +3,7 @@ import { authedFetch } from './auth-fetch';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiClientError } from './api-client';
+import { toast } from 'sonner';
 
 /**
  * TanStack Query hooks — the real data layer linking frontend to backend.
@@ -757,3 +758,173 @@ export const CURRENT_USER = {
   passkeyEnrolled: true,
   totpEnrolled: true,
 };
+
+// ── Profile (self-service — works for both staff and customer sessions) ──
+
+export interface ProfileResponse {
+  actor: 'staff' | 'customer';
+  user: {
+    id: string;
+    email: string;
+    name: string | null;
+    role: string;
+    organizationId: string;
+    customerId?: string | null;
+    emailVerifiedAt: string | null;
+    mfaEnabled: boolean;
+    locale: string;
+    createdAt: string;
+    updatedAt: string;
+  };
+  customer?: {
+    id: string;
+    email: string;
+    name: string | null;
+    plan: string;
+    locale: string;
+    country: string | null;
+    countryFlag: string | null;
+    walletBalanceCents: number;
+    emailVerifiedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+  permissions: {
+    canEditName: boolean;
+    canEditEmail: boolean;
+    canChangePassword: boolean;
+    canEditEmailReason?: string;
+  };
+}
+
+export function useProfile() {
+  return useQuery<ProfileResponse>({
+    queryKey: ['profile'],
+    queryFn: async () => {
+      const res = await authedFetch('/api/v1/profile');
+      if (!res.ok) {
+        throw new ApiClientError('FETCH_ERROR', `Failed to fetch profile: ${res.status}`, res.status);
+      }
+      const json = await res.json();
+      return json.data as ProfileResponse;
+    },
+    staleTime: 10_000,
+  });
+}
+
+export function useUpdateProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { name?: string; email?: string }) => {
+      const res = await authedFetch('/api/v1/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vars),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiClientError(
+          json?.error?.code ?? 'UPDATE_FAILED',
+          json?.error?.message ?? `Failed (${res.status})`,
+          res.status,
+        );
+      }
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['profile'] });
+      toast.success('Profile updated');
+    },
+    onError: (err: ApiClientError) => {
+      toast.error(err.message ?? 'Failed to update profile');
+    },
+  });
+}
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: async (vars: { currentPassword: string; newPassword: string }) => {
+      const res = await authedFetch('/api/v1/profile/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vars),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiClientError(
+          json?.error?.code ?? 'PASSWORD_CHANGE_FAILED',
+          json?.error?.message ?? `Failed (${res.status})`,
+          res.status,
+        );
+      }
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      toast.success('Password changed successfully');
+    },
+    onError: (err: ApiClientError) => {
+      toast.error(err.message ?? 'Failed to change password');
+    },
+  });
+}
+
+// ── Owner → Customer email change (admin action on a customer) ─────────
+
+export function useChangeCustomerEmail(customerId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { email: string; reason?: string }) => {
+      const res = await authedFetch(`/api/v1/admin/customers/${customerId}/email`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vars),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiClientError(
+          json?.error?.code ?? 'EMAIL_CHANGE_FAILED',
+          json?.error?.message ?? `Failed (${res.status})`,
+          res.status,
+        );
+      }
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['customers'] });
+      qc.invalidateQueries({ queryKey: ['customer', customerId] });
+      toast.success('Customer email changed — re-verification required');
+    },
+    onError: (err: ApiClientError) => {
+      toast.error(err.message ?? 'Failed to change customer email');
+    },
+  });
+}
+
+export function useInitiateCustomerPasswordReset(customerId: string) {
+  return useMutation({
+    mutationFn: async () => {
+      const res = await authedFetch(`/api/v1/admin/customers/${customerId}/password-reset`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiClientError(
+          json?.error?.code ?? 'RESET_FAILED',
+          json?.error?.message ?? `Failed (${res.status})`,
+          res.status,
+        );
+      }
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      toast.success('Password reset email sent to customer');
+    },
+    onError: (err: ApiClientError) => {
+      toast.error(err.message ?? 'Failed to initiate reset');
+    },
+  });
+}
