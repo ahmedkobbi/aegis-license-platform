@@ -95,7 +95,9 @@ export async function POST(request: Request) {
   }
 
   // ── Issue tokens ──────────────────────────────────────────────────────
-  const scopes = ['*']; // OWNER gets all scopes; in prod, derive from ROLE_SCOPES
+  // Derive scopes from role via ROLE_SCOPES — never give '*' to non-owners.
+  const { ROLE_SCOPES } = await import('@/lib/session');
+  const scopes = user.role === 'OWNER' ? ['*'] : (ROLE_SCOPES[user.role] ?? ['*:read']);
   const family = crypto.randomUUID();
   const accessResult = await issueAccessToken(user, scopes);
   const refreshResult = await issueRefreshToken(user, family, scopes);
@@ -143,7 +145,7 @@ export async function POST(request: Request) {
 
   const response = NextResponse.json({
     status: 'ok',
-    user: { id: user.id, email: user.email, role: user.role, organizationId: user.organizationId },
+    user: { id: user.id, email: user.email, role: user.role, organizationId: user.organizationId, customerId: user.customerId },
     expiresIn: ACCESS_TOKEN_TTL_SEC,
   });
 

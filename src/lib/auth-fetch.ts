@@ -23,6 +23,11 @@ let refreshPromise: Promise<boolean> | null = null;
 
 /**
  * Attempt to refresh the access token via the BFF.
+ *
+ * The BFF endpoint reads the refresh token from the httpOnly cookie —
+ * we don't need to pass it in the body (and we CAN'T, because JS can't
+ * read httpOnly cookies). This is the correct browser-side pattern.
+ *
  * Returns true if refresh succeeded, false if user must re-login.
  */
 async function tryRefresh(): Promise<boolean> {
@@ -34,10 +39,9 @@ async function tryRefresh(): Promise<boolean> {
   isRefreshing = true;
   refreshPromise = (async () => {
     try {
-      const res = await fetch('/api/v1/auth/refresh', {
+      const res = await fetch('/api/bff/auth/refresh', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refreshToken: getRefreshToken() }),
+        credentials: 'same-origin', // send the httpOnly cookie
       });
       return res.ok;
     } catch {
@@ -49,17 +53,6 @@ async function tryRefresh(): Promise<boolean> {
   })();
 
   return refreshPromise;
-}
-
-/**
- * Get the refresh token from cookies (it's httpOnly, so JS can't read it).
- * We send the request anyway — the BFF reads the cookie automatically.
- */
-function getRefreshToken(): string {
-  // The refresh token is in an httpOnly cookie — we can't read it from JS.
-  // But the BFF endpoint reads it from the cookie automatically.
-  // We pass an empty string here; the BFF uses the cookie.
-  return '';
 }
 
 /**

@@ -3,6 +3,7 @@ import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { hashPassword, verifyPassword } from '@/lib/password';
 import { requireAuth } from '@/lib/session';
+import { sendPasswordChangedAlert } from '@/lib/email-templates';
 import { z } from 'zod';
 
 /**
@@ -143,6 +144,14 @@ export async function POST(request: Request) {
       data: { passwordHash: newHash },
     });
   }
+
+  // Send a security alert email (fire-and-forget — don't block the response).
+  // This is critical: if an attacker changed the password, the legitimate
+  // user gets an email at... wait, the attacker just changed the email too?
+  // No — email change is a separate endpoint (owner-only for customers).
+  // For staff, email change resets emailVerifiedAt. So this alert goes to
+  // the current verified email, which is still the legitimate user's.
+  void sendPasswordChangedAlert(userRow.email).catch(() => {});
 
   return apiSuccess(
     {

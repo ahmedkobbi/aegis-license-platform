@@ -37,6 +37,8 @@ export interface AuthenticatedUser {
   role: string;
   organizationId: string;
   mfaEnabled: boolean;
+  /** For CUSTOMER-role sessions: the linked Customer row ID. Null for staff. */
+  customerId: string | null;
 }
 
 export interface AuthResult {
@@ -116,7 +118,7 @@ async function extractSession(request: NextRequest | Request): Promise<{ user: A
   // Load the user to verify they still exist + are active
   const user = await db.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, role: true, organizationId: true, mfaEnabled: true },
+    select: { id: true, email: true, name: true, role: true, organizationId: true, mfaEnabled: true, customerId: true },
   });
   if (!user) return null;
 
@@ -134,7 +136,8 @@ async function extractSession(request: NextRequest | Request): Promise<{ user: A
       role: effectiveRole,
       organizationId: user.organizationId,
       mfaEnabled: user.mfaEnabled,
-      name: null, // not in select
+      name: user.name,
+      customerId: user.customerId,
     },
     scopes: effectiveScopes,
   };
@@ -176,6 +179,7 @@ async function extractApiKey(request: NextRequest | Request): Promise<{ user: Au
       organizationId: record.organizationId,
       mfaEnabled: false,
       name: null,
+      customerId: null,
     },
     scopes: record.scopes.split(',').filter(Boolean),
     keyId: record.id,

@@ -2,6 +2,7 @@ import { apiSuccess, apiError, apiValidationError, generateRequestId } from '@/l
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
+import { sendEmailChangeNotifications } from '@/lib/email-templates';
 import { z } from 'zod';
 
 /**
@@ -83,7 +84,7 @@ export async function PATCH(
   // Load the customer.
   const customer = await db.customer.findUnique({
     where: { id: customerId },
-    select: { id: true, email: true, name: true, organizationId: true },
+    select: { id: true, email: true, name: true, organizationId: true, locale: true },
   });
   if (!customer) {
     return apiError('NOT_FOUND', `Customer ${customerId} not found`, { requestId });
@@ -167,6 +168,16 @@ export async function PATCH(
       },
     }),
   ]);
+
+  // Send notification emails to both old + new address (fire-and-forget).
+  // The old email owner gets "your email is being changed" — critical for
+  // security. The new email owner gets "you now have an account".
+  void sendEmailChangeNotifications(
+    customer.email,
+    newEmail,
+    customer.name,
+    customer.locale ?? 'en',
+  ).catch(() => {});
 
   return apiSuccess(
     {

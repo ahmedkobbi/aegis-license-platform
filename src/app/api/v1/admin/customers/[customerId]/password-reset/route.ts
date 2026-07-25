@@ -2,6 +2,7 @@ import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
+import { sendPasswordResetEmail } from '@/lib/email-templates';
 import { createHash, randomBytes } from 'node:crypto';
 
 /**
@@ -63,7 +64,7 @@ export async function POST(
   // Load the customer + linked user.
   const customer = await db.customer.findUnique({
     where: { id: customerId },
-    select: { id: true, email: true, name: true, organizationId: true },
+    select: { id: true, email: true, name: true, organizationId: true, locale: true },
   });
   if (!customer) {
     return apiError('NOT_FOUND', `Customer ${customerId} not found`, { requestId });
@@ -114,12 +115,23 @@ export async function POST(
     }),
   ]);
 
-  // In production: send the email with the reset link.
-  // For dev: log the link so it can be tested manually.
+  // Send the password reset email via the email service (Resend in prod,
+  // console fallback in dev). The token is in the URL — never in the body.
+  const emailResult = await sendPasswordResetEmail(
+    customer.email,
+    token,
+    customer.locale,
+    true, // initiatedByOwner
+  );
+  // In dev: also log the link so it can be tested without email access.
   if (process.env.NODE_ENV !== 'production') {
     console.log(
       `[dev] Password reset link for ${customer.email}: /reset-password?token=${token}`,
     );
+  }
+  // Log email send result for debugging (don't fail the request if email fails).
+  if (!emailResult.success) {
+    console.error('[email] Failed to send password reset email:', emailResult.error);
   }
 
   return apiSuccess(

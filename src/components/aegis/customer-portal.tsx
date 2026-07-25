@@ -33,7 +33,7 @@ import { useMotionPrefs } from './motion-provider';
 import { useTheme } from 'next-themes';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { useCustomers, useLicenses, useMachines, usePolicies, useProducts, useSupportTickets, useWalletTransactions } from '@/lib/hooks';
+import { usePortalDashboard, type PortalDashboard } from '@/lib/hooks';
 import { type License, type Machine, type WalletTransaction } from '@/lib/types';;
 import { LicenseStatusBadge, MachineLockBadge, TransactionStatusBadge } from './status-badges';
 import { AegisMark } from './aegis-mark';
@@ -71,37 +71,34 @@ import { cn } from '@/lib/utils';
 
 type PortalTab = 'licenses' | 'machines' | 'wallet' | 'invoices' | 'support' | 'profile' | 'settings';
 
-export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string }) {
-
-  const { data: customersData } = useCustomers();
-  const customers = customersData?.items ?? [];
-  const { data: licensesData } = useLicenses();
-  const licenses = licensesData?.items ?? [];
-  const { data: machinesData } = useMachines();
-  const machines = machinesData?.items ?? [];
-  const { data: policiesData } = usePolicies();
-  const policies = policiesData?.items ?? [];
-  const { data: productsData } = useProducts();
-  const products = productsData?.items ?? [];
-  const { data: ticketsData } = useSupportTickets();
-  const supportTickets = ticketsData?.items ?? [];
-  const { data: txnData } = useWalletTransactions();
-  const walletTransactions = txnData?.items ?? [];
+export function CustomerPortal({ customerId: _customerId }: { customerId?: string }) {
+  // customerId prop is IGNORED — the server reads it from the JWT session.
+  // This is the security boundary: the client cannot request another
+  // customer's data. The prop is kept for backward compat with existing
+  // call sites that pass it, but it's a no-op now.
+  const { data: portal, isLoading } = usePortalDashboard();
   const { t, locale, dir } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const { theme, setTheme } = useTheme();
   const [tab, setTab] = useState<PortalTab>('licenses');
 
-  const customer = customers.find((c) => c.id === customerId);
-  if (!customer) {
-    return <div className="p-8 text-center text-[var(--muted-foreground)]">Customer not found</div>;
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[var(--canvas)] grid place-items-center" dir={dir}>
+        <div className="text-[var(--muted-foreground)]">Loading portal…</div>
+      </div>
+    );
+  }
+  if (!portal) {
+    return (
+      <div className="min-h-screen bg-[var(--canvas)] grid place-items-center" dir={dir}>
+        <div className="text-[var(--destructive)]">Failed to load portal data.</div>
+      </div>
+    );
   }
 
-  const customerLicenses = licenses.filter((l) => l.customerId === customerId);
-  const customerMachines = machines.filter((m) =>
-    customerLicenses.some((l) => l.id === m.licenseId)
-  );
-  const customerTxns = walletTransactions.filter((w) => w.customerId === customerId);
+  const { customer, wallet, licenses, machines, transactions, tickets } = portal;
+  void _customerId; // explicitly void — see comment above
 
   return (
     <div className="min-h-screen bg-[var(--canvas)]" dir={dir}>
@@ -164,7 +161,7 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
                 {t('common.balance')}
               </div>
               <div className="num-display text-4xl leading-none">
-                {formatCurrency(customer.walletBalanceCents, locale)}
+                {formatCurrency(wallet.balanceCents, locale)}
               </div>
               <Button size="sm" className="mt-3 rounded-full gap-2">
                 <Wallet className="size-3.5" /> {t('wallet.addFunds')}
@@ -176,16 +173,16 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
               </div>
               <div className="num-display text-2xl capitalize">{customer.plan}</div>
               <Badge variant="outline" className="mt-2 rounded-full">
-                {customer.stripeCustomerId ? 'Stripe linked' : 'No Stripe'}
+                {customer.plan === 'enterprise' ? 'Enterprise' : 'Standard'}
               </Badge>
             </div>
             <div>
               <div className="text-xs uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
                 {t('nav.licenses')}
               </div>
-              <div className="num-display text-2xl">{customerLicenses.length}</div>
+              <div className="num-display text-2xl">{licenses.length}</div>
               <div className="text-xs text-[var(--muted-foreground)] mt-2">
-                {customerMachines.length} {t('nav.machines').toLowerCase()}
+                {machines.length} {t('nav.machines').toLowerCase()}
               </div>
             </div>
           </div>
@@ -219,20 +216,20 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
 
           {/* Licenses tab */}
           <TabsContent value="licenses" className="mt-4 space-y-3">
-            {customerLicenses.map((license) => (
+            {licenses.map((license) => (
               <PortalLicenseCard key={license.id} license={license} locale={locale} t={t} />
             ))}
-            {customerLicenses.length === 0 && (
+            {licenses.length === 0 && (
               <EmptyState icon={KeyRound} message="No licenses yet" />
             )}
           </TabsContent>
 
           {/* Machines tab */}
           <TabsContent value="machines" className="mt-4 space-y-3">
-            {customerMachines.map((m) => (
+            {machines.map((m) => (
               <PortalMachineCard key={m.id} machine={m} locale={locale} t={t} />
             ))}
-            {customerMachines.length === 0 && (
+            {machines.length === 0 && (
               <EmptyState icon={MonitorSmartphone} message="No activated machines" />
             )}
           </TabsContent>
@@ -256,7 +253,7 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
                     </tr>
                   </thead>
                   <tbody>
-                    {customerTxns.map((tx) => (
+                    {transactions.map((tx) => (
                       <tr key={tx.id} className="border-t border-[var(--border)]">
                         <td className="px-4 py-3 tnum text-[var(--muted-foreground)]">{formatDateTime(tx.createdAt, locale)}</td>
                         <td className="px-4 py-3 text-xs font-medium uppercase">{tx.type}</td>
@@ -268,7 +265,7 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
                         <td className="px-4 py-3 hidden md:table-cell">
                           <Badge variant="outline" className="rounded-full font-normal">{tx.provider}</Badge>
                         </td>
-                        <td className="px-4 py-3"><TransactionStatusBadge status={tx.status} /></td>
+                        <td className="px-4 py-3"><TransactionStatusBadge status={tx.status as 'PENDING' | 'CONFIRMED' | 'FAILED' | 'EXPIRED'} /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -279,7 +276,7 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
 
           {/* Invoices tab */}
           <TabsContent value="invoices" className="mt-4 space-y-3">
-            {customerTxns
+            {transactions
               .filter((tx) => tx.type === 'DEPOSIT' && tx.provider === 'STRIPE' && tx.status === 'CONFIRMED')
               .map((tx) => (
                 <div key={tx.id} className="surface-card p-4 flex items-center gap-3">
@@ -287,7 +284,7 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
                     <FileText className="size-4.5" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium">Invoice {tx.providerRef}</div>
+                    <div className="text-sm font-medium">Invoice {tx.id.slice(-8).toUpperCase()}</div>
                     <div className="text-xs text-[var(--muted-foreground)]">{formatDate(tx.createdAt, locale)} · {formatCurrency(tx.amountCents, locale)}</div>
                   </div>
                   <Button variant="ghost" size="sm" className="rounded-full gap-2" onClick={() => toast.success('Receipt downloaded (demo)')}>
@@ -295,7 +292,7 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
                   </Button>
                 </div>
               ))}
-            {customerTxns.filter((tx) => tx.type === 'DEPOSIT' && tx.provider === 'STRIPE').length === 0 && (
+            {transactions.filter((tx) => tx.type === 'DEPOSIT' && tx.provider === 'STRIPE').length === 0 && (
               <EmptyState icon={FileText} message="No invoices yet" />
             )}
           </TabsContent>
@@ -303,7 +300,7 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
           {/* Settings tab */}
           {/* Support tab — submit a ticket + view existing tickets */}
           <TabsContent value="support" className="mt-4 space-y-4">
-            <PortalSupportTab customerId={customerId} customerName={customer.name ?? customer.email} />
+            <PortalSupportTab customerName={customer.name ?? customer.email} tickets={tickets} />
           </TabsContent>
 
           {/* Profile tab — embeds the shared ProfileView component so the
@@ -352,21 +349,17 @@ function PortalLicenseCard({
   locale,
   t,
 }: {
-  license: License;
+  license: PortalDashboard['licenses'][number];
   locale: string;
   t: (key: never) => string;
 }) {
   const { reducedMotion } = useMotionPrefs();
   const [copied, setCopied] = useState(false);
-  const { data: productsData } = useProducts();
-  const products = productsData?.items ?? [];
-  const { data: policiesData } = usePolicies();
-  const policies = policiesData?.items ?? [];
-  const { data: machinesData } = useMachines();
-  const machines = machinesData?.items ?? [];
-  const product = products.find((p) => p.id === license.productId);
-  const policy = policies.find((p) => p.id === license.policyId);
-  const machineCount = machines.filter((m) => m.licenseId === license.id).length;
+  // Portal data already includes productName + machineCount from the
+  // server-side join — no need to call admin hooks (which the customer
+  // role doesn't have scopes for anyway).
+  const productName = license.productName;
+  const machineCount = license.machineCount;
 
   function copyKey() {
     navigator.clipboard?.writeText(license.key);
@@ -383,17 +376,17 @@ function PortalLicenseCard({
     >
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0">
-          <div className="text-xs text-[var(--muted-foreground)] uppercase tracking-wider">{product?.name}</div>
+          <div className="text-xs text-[var(--muted-foreground)] uppercase tracking-wider">{productName}</div>
           <div className="font-mono text-sm mt-1 select-all">{license.key}</div>
         </div>
-        <LicenseStatusBadge status={license.status} />
+        <LicenseStatusBadge status={license.status as 'PENDING' | 'ACTIVE' | 'TRIAL' | 'EXPIRED' | 'SUSPENDED' | 'REVOKED' | 'BANNED'} />
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <Field label={t('common.policy' as never)} value={policy?.name ?? '—'} />
+        <Field label={t('common.policy' as never)} value={license.productSlug} />
         <Field label={t('common.expires' as never)} value={license.expiresAt ? formatDate(license.expiresAt, locale as any) : t('common.duration.forever' as never)} />
         <Field label={t('common.seats' as never)} value={String(machineCount)} />
-        <Field label={t('common.features' as never)} value={(license.entitlements.features ?? []).join(', ') || '—'} />
+        <Field label={t('common.features' as never)} value={(license.entitlements?.features as string[] | undefined ?? []).join(', ') || '—'} />
       </div>
 
       <div className="flex items-center gap-2 mt-4 pt-3 border-t border-[var(--border)]">
@@ -407,7 +400,6 @@ function PortalLicenseCard({
           const licContent = JSON.stringify({
             licenseKey: license.key,
             licenseId: license.id,
-            certificate: license.certificate,
             issuedAt: license.issuedAt,
             expiresAt: license.expiresAt,
             entitlements: license.entitlements,
@@ -437,7 +429,7 @@ function PortalMachineCard({
   locale,
   t,
 }: {
-  machine: Machine;
+  machine: PortalDashboard['machines'][number];
   locale: string;
   t: (key: never) => string;
 }) {
@@ -454,12 +446,12 @@ function PortalMachineCard({
       </div>
       <div className="flex-1 min-w-0">
         <div className="font-medium truncate">{machine.name}</div>
-        <div className="text-xs text-[var(--muted-foreground)] truncate font-mono">{maskKey(machine.fingerprint, 12)}</div>
+        <div className="text-xs text-[var(--muted-foreground)] truncate font-mono">{maskKey(machine.id, 12)}</div>
         <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
           {machine.os} · {t('common.lastSeen' as never)} {formatDateTime(machine.lastSeenAt, locale as any)}
         </div>
       </div>
-      <MachineLockBadge state={machine.lockState} />
+      <MachineLockBadge state={machine.lockState as 'NORMAL' | 'WARNED' | 'LOCKED' | 'WIPED'} />
       {machine.lockState === 'NORMAL' && (
         <Button
           variant="outline"
@@ -506,17 +498,16 @@ function EmptyState({ icon: Icon, message }: { icon: LucideIcon; message: string
  *
  * Shows the customer's existing tickets + a "new ticket" composer.
  */
-function PortalSupportTab({ customerId, customerName }: { customerId: string; customerName: string }) {
+function PortalSupportTab({ customerName, tickets }: { customerName: string; tickets: PortalDashboard['tickets'] }) {
+  const { locale } = useLocale();
   const [showForm, setShowForm] = useState(false);
   const [subject, setSubject] = useState('');
   const [priority, setPriority] = useState<'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'>('NORMAL');
   const [body, setBody] = useState('');
   void customerName;
-  const { data: ticketsData } = useSupportTickets();
-  const supportTickets = ticketsData?.items ?? [];
-
-  // Get this customer's existing tickets
-  const customerTickets = supportTickets.filter((t) => t.customerId === customerId);
+  // tickets come from the server-scoped /portal/dashboard endpoint — already
+  // filtered to this customer's tickets server-side. No client-side filtering.
+  const customerTickets = tickets;
 
   function submitTicket() {
     if (!subject.trim() || !body.trim()) {
@@ -614,7 +605,7 @@ function PortalSupportTab({ customerId, customerName }: { customerId: string; cu
                 <div className="min-w-0">
                   <div className="text-sm font-medium truncate">{ticket.subject}</div>
                   <div className="text-xs text-[var(--muted-foreground)]">
-                    #{ticket.id.slice(-6).toUpperCase()} · {ticket.messages.length} message{ticket.messages.length !== 1 ? 's' : ''}
+                    #{ticket.id.slice(-6).toUpperCase()} · Updated {formatDate(ticket.updatedAt, locale)}
                   </div>
                 </div>
                 <Badge
@@ -629,11 +620,6 @@ function PortalSupportTab({ customerId, customerName }: { customerId: string; cu
                   {ticket.status}
                 </Badge>
               </div>
-              {ticket.messages[0] && (
-                <p className="text-xs text-[var(--muted-foreground)] mt-2 line-clamp-2">
-                  {ticket.messages[0].body}
-                </p>
-              )}
             </div>
           ))}
         </div>

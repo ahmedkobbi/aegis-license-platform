@@ -1,0 +1,40 @@
+name: Cron — Webhook Worker
+
+on:
+  schedule:
+    # Every minute — the webhook queue needs near-real-time delivery.
+    # The endpoint is idempotent (atomic status transitions), so running
+    # more frequently than needed is safe.
+    - cron: '*/1 * * * *'
+  workflow_dispatch: # Allow manual trigger for testing
+
+jobs:
+  process-webhooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger webhook worker
+        run: |
+          curl -sSf -X POST \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json" \
+            "${{ vars.APP_URL }}/api/v1/cron/webhooks?batch=50" \
+            | jq '.data | {claimed, delivered, retried, failed, dead, elapsedMs}'
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+
+  # ── General cron (every 15 min) ───────────────────────────────────────
+  # Runs lifecycle rules, compliance checks, partner payouts.
+  # Kept as a separate job so failures in one don't block the other.
+  general-cron:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger general cron
+        run: |
+          curl -sSf -X POST \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.APP_URL }}/api/v1/cron" \
+            | jq '.data.results'
+        env:
+          APP_URL: ${{ vars.APP_URL }}

@@ -1066,3 +1066,168 @@ export function useEnqueueWebhookDelivery() {
     },
   });
 }
+
+// ── Customer portal (server-scoped by session.customerId) ───────────────
+// These hooks call dedicated /api/v1/portal/* endpoints. The server reads
+// customerId from the JWT session — the client CANNOT request another
+// customer's data. This is the security boundary.
+
+export interface PortalDashboard {
+  customer: {
+    id: string;
+    email: string;
+    name: string | null;
+    plan: string;
+    locale: string;
+    country: string | null;
+    countryFlag: string | null;
+    walletBalanceCents: number;
+    emailVerifiedAt: string | null;
+    createdAt: string;
+  };
+  wallet: { id: string | null; balanceCents: number; currency: string };
+  licenses: Array<{
+    id: string;
+    key: string;
+    status: string;
+    issuedAt: string;
+    expiresAt: string | null;
+    productName: string;
+    productSlug: string;
+    machineCount: number;
+    entitlements: Record<string, unknown> | null;
+  }>;
+  machines: Array<{
+    id: string;
+    name: string | null;
+    os: string | null;
+    appVersion: string | null;
+    country: string | null;
+    countryFlag: string | null;
+    activatedAt: string;
+    lastSeenAt: string;
+    lockState: string;
+    licenseKey: string;
+  }>;
+  transactions: Array<{
+    id: string;
+    type: string;
+    amountCents: number;
+    currency: string;
+    provider: string;
+    status: string;
+    createdAt: string;
+  }>;
+  tickets: Array<{
+    id: string;
+    subject: string;
+    status: string;
+    priority: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+}
+
+export function usePortalDashboard() {
+  return useQuery<PortalDashboard>({
+    queryKey: ['portal-dashboard'],
+    queryFn: async () => {
+      const res = await authedFetch('/api/v1/portal/dashboard');
+      if (!res.ok) {
+        throw new ApiClientError('FETCH_ERROR', `Failed to load portal: ${res.status}`, res.status);
+      }
+      const json = await res.json();
+      return json.data as PortalDashboard;
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function usePortalLicenses(params?: { status?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['portal-licenses', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await authedFetch(`/api/v1/portal/licenses?${qs}`);
+      if (!res.ok) {
+        throw new ApiClientError('FETCH_ERROR', `Failed: ${res.status}`, res.status);
+      }
+      const json = await res.json();
+      return {
+        items: json.data?.licenses ?? [],
+        meta: json.meta ?? { total: 0, page: 1, pageSize: params?.limit ?? 50 },
+      };
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function usePortalMachines(params?: { lockState?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['portal-machines', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.lockState && params.lockState !== 'ALL') qs.set('lockState', params.lockState);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await authedFetch(`/api/v1/portal/machines?${qs}`);
+      if (!res.ok) {
+        throw new ApiClientError('FETCH_ERROR', `Failed: ${res.status}`, res.status);
+      }
+      const json = await res.json();
+      return {
+        items: json.data?.machines ?? [],
+        meta: json.meta ?? { total: 0, page: 1, pageSize: params?.limit ?? 50 },
+      };
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function usePortalWalletTransactions(params?: { type?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['portal-wallet', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.type && params.type !== 'ALL') qs.set('type', params.type);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await authedFetch(`/api/v1/portal/wallet/transactions?${qs}`);
+      if (!res.ok) {
+        throw new ApiClientError('FETCH_ERROR', `Failed: ${res.status}`, res.status);
+      }
+      const json = await res.json();
+      return {
+        wallet: json.data?.wallet ?? { id: null, balanceCents: 0, currency: 'USD' },
+        items: json.data?.transactions ?? [],
+        meta: json.meta ?? { total: 0, page: 1, pageSize: params?.limit ?? 50 },
+      };
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function usePortalSupportTickets(params?: { status?: string; page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ['portal-tickets', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+      if (params?.page) qs.set('page', String(params.page));
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await authedFetch(`/api/v1/portal/support/tickets?${qs}`);
+      if (!res.ok) {
+        throw new ApiClientError('FETCH_ERROR', `Failed: ${res.status}`, res.status);
+      }
+      const json = await res.json();
+      return {
+        items: json.data?.tickets ?? [],
+        meta: json.meta ?? { total: 0, page: 1, pageSize: params?.limit ?? 50 },
+      };
+    },
+    staleTime: 30_000,
+  });
+}

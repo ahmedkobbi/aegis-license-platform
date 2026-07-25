@@ -7,7 +7,7 @@ import { requireAuth } from '@/lib/session';
  * Returns machines with license + customer info, paginated + filtered.
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: "machines:read" });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();
