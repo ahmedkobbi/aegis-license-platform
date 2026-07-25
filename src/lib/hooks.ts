@@ -928,3 +928,141 @@ export function useInitiateCustomerPasswordReset(customerId: string) {
     },
   });
 }
+
+// ── Audit log export (CSV / JSON / JSONL) ────────────────────────────────
+
+export interface AuditExportParams {
+  format?: 'csv' | 'json' | 'jsonl';
+  from?: string; // ISO date
+  to?: string;
+  actor?: string;
+  action?: string;
+  targetType?: string;
+}
+
+export function useAuditExport() {
+  return useMutation({
+    mutationFn: async (params: AuditExportParams) => {
+      const qs = new URLSearchParams();
+      qs.set('format', params.format ?? 'csv');
+      if (params.from) qs.set('from', params.from);
+      if (params.to) qs.set('to', params.to);
+      if (params.actor) qs.set('actor', params.actor);
+      if (params.action) qs.set('action', params.action);
+      if (params.targetType) qs.set('targetType', params.targetType);
+
+      const res = await authedFetch(`/api/v1/audit/export?${qs}`);
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiClientError(
+          json?.error?.code ?? 'EXPORT_FAILED',
+          json?.error?.message ?? `Failed (${res.status})`,
+          res.status,
+        );
+      }
+      // Trigger a browser download from the response blob.
+      const blob = await res.blob();
+      const format = params.format ?? 'csv';
+      const ext = format === 'jsonl' ? 'ndjson' : format;
+      const filename = `audit-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      const rowCount = res.headers.get('X-Aegis-Export-Rows') ?? '?';
+      return { rowCount, filename };
+    },
+    onSuccess: (data) => {
+      toast.success(`Exported ${data.rowCount} rows`, {
+        description: `Saved as ${data.filename}`,
+      });
+    },
+    onError: (err: ApiClientError) => {
+      toast.error(err.message ?? 'Failed to export audit log');
+    },
+  });
+}
+
+// ── Webhook delivery queue ──────────────────────────────────────────────
+
+export interface WebhookDeliveryRow {
+  id: string;
+  endpointId: string;
+  event: string;
+  status: 'PENDING' | 'IN_FLIGHT' | 'DELIVERED' | 'RETRYING' | 'FAILED' | 'DEAD';
+  attempts: number;
+  maxAttempts: number;
+  nextAttemptAt: string | null;
+  lastResponseCode: number | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deliveredAt: string | null;
+}
+
+export interface WebhookDeliveryStats {
+  pending: number;
+  inFlight: number;
+  delivered: number;
+  retrying: number;
+  failed: number;
+  dead: number;
+  total: number;
+}
+
+export function useWebhookDeliveries(params?: { endpointId?: string; status?: string; limit?: number }) {
+  return useQuery({
+    queryKey: ['webhook-deliveries', params],
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      if (params?.endpointId) qs.set('endpointId', params.endpointId);
+      if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const res = await authedFetch(`/api/v1/webhooks/deliveries?${qs}`);
+      if (!res.ok) {
+        throw new ApiClientError('FETCH_ERROR', `Failed to fetch deliveries: ${res.status}`, res.status);
+      }
+      const json = await res.json();
+      return {
+        deliveries: json.data?.deliveries as WebhookDeliveryRow[],
+        stats: json.data?.stats as WebhookDeliveryStats,
+      };
+    },
+    refetchInterval: 10_000, // auto-refresh every 10s — queue is live
+    staleTime: 5_000,
+  });
+}
+
+export function useEnqueueWebhookDelivery() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { endpointId: string; event: string; payload: Record<string, unknown> }) => {
+      const res = await authedFetch('/api/v1/webhooks/deliveries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vars),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiClientError(
+          json?.error?.code ?? 'ENQUEUE_FAILED',
+          json?.error?.message ?? `Failed (${res.status})`,
+          res.status,
+        );
+      }
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['webhook-deliveries'] });
+      toast.success('Delivery enqueued');
+    },
+    onError: (err: ApiClientError) => {
+      toast.error(err.message ?? 'Failed to enqueue delivery');
+    },
+  });
+}

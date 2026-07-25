@@ -13,7 +13,7 @@ import {
   useChangeCustomerEmail,
   useInitiateCustomerPasswordReset,
 } from '@/lib/hooks';
-import { type Customer } from '@/lib/mock-data';
+import { type Customer } from '@/lib/types';
 import { formatDate, formatCurrency, formatDateTime } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

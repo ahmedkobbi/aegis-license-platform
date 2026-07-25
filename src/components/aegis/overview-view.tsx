@@ -19,7 +19,7 @@ import { WorldMap } from './world-map';
 import { useOverview } from '@/lib/hooks';
 import { formatCurrency, formatDateTime, formatRelative, truncateMiddle } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { AuditLog, TamperSignal } from '@/lib/mock-data';
+import type { AuditLog, TamperSignal } from '@/lib/types';
 
 export function OverviewView() {
   const { t, locale } = useLocale();

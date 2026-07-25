@@ -15,7 +15,7 @@ import {
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useAuditLogs, useLicenses } from '@/lib/hooks';
-import { type LicenseStatus } from '@/lib/mock-data';
+import { type LicenseStatus } from '@/lib/types';
 import { LicenseStatusBadge } from './status-badges';
 import { Badge } from '@/components/ui/badge';
 import { formatDateTime } from '@/lib/format';

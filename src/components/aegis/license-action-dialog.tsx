@@ -36,7 +36,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useCustomers, useLicenses, usePolicies, useProducts } from '@/lib/hooks';
-import { type License } from '@/lib/mock-data';
+import { type License } from '@/lib/types';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';

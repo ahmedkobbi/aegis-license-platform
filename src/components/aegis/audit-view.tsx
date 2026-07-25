@@ -5,8 +5,8 @@ import { motion } from 'framer-motion';
 import { Search, Download, Lock, ShieldCheck, Calendar } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
-import { useAuditLogs } from '@/lib/hooks';
-import { type AuditLog } from '@/lib/mock-data';
+import { useAuditLogs, useAuditExport } from '@/lib/hooks';
+import { type AuditLog } from '@/lib/types';
 import type { Locale } from '@/lib/i18n';
 import { formatDateTime, truncateMiddle } from '@/lib/format';
 import { Button } from '@/components/ui/button';
@@ -97,10 +97,7 @@ export function AuditView() {
           </div>
           <p className="text-sm text-[var(--muted-foreground)] mt-1">{t('audit.immutable.desc')}</p>
         </div>
-        <Button variant="ghost" className="rounded-full gap-2" onClick={() => toast.success('Exported audit trail', { description: `${total} rows → audit-export.csv` })}>
-          <Download className="size-4" />
-          <span className="hidden sm:inline">{t('audit.export')}</span>
-        </Button>
+        <AuditExportButton total={total} />
       </div>
 
       {isLoading && (
@@ -291,5 +288,69 @@ function AuditTimelineEntry({
         </Badge>
       )}
     </motion.li>
+  );
+}
+
+// ── AuditExportButton ───────────────────────────────────────────────────
+// Inline dropdown that triggers the /audit/export endpoint with a chosen
+// format. Wraps the useAuditExport hook which handles the download +
+// rate-limit + audit-the-export-itself (SOC 2 requirement).
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Loader2 } from 'lucide-react';
+
+function AuditExportButton({ total }: { total: number }) {
+  const exportMut = useAuditExport();
+  const { t } = useLocale();
+
+  const handle = (format: 'csv' | 'json' | 'jsonl') => {
+    // Default to last 30 days if no date filter is set in the toolbar.
+    // In a richer UI we'd pass the current toolbar filters through.
+    const to = new Date();
+    const from = new Date(to.getTime() - 30 * 86_400_000);
+    exportMut.mutate({ format, from: from.toISOString(), to: to.toISOString() });
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          className="rounded-full gap-2"
+          disabled={exportMut.isPending || total === 0}
+        >
+          {exportMut.isPending ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Download className="size-4" />
+          )}
+          <span className="hidden sm:inline">{t('audit.export')}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="rounded-2xl">
+        <DropdownMenuLabel>Export {total} rows</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => handle('csv')} className="gap-2 cursor-pointer">
+          <Download className="size-4" /> CSV (RFC 4180)
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => handle('json')} className="gap-2 cursor-pointer">
+          <Download className="size-4" /> JSON (array)
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => handle('jsonl')} className="gap-2 cursor-pointer">
+          <Download className="size-4" /> NDJSON (streaming)
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <div className="px-2 py-1.5 text-xs text-[var(--muted-foreground)]">
+          Last 30 days · max 100K rows · audit-logged
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

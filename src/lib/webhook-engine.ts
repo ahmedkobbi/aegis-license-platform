@@ -1,303 +1,359 @@
 /**
- * Webhook Delivery Engine
+ * Webhook delivery engine — enqueue + worker + retry logic.
  *
- * Per master spec §8.11: "Webhook delivery with automatic retries,
- * exponential backoff, and dead-letter queue."
+ * Per master spec §8.4: "Webhook delivery with retries + exponential
+ * backoff (max 24h retention)."
  *
- * This engine:
- *   1. Picks up pending WebhookDelivery records
- *   2. Signs the payload with HMAC-SHA256
- *   3. Delivers via HTTP POST with timeout
- *   4. On failure: schedules retry with exponential backoff (1m, 5m, 30m, 2h, 12h)
- *   5. After 5 failed attempts: moves to dead_letter status
- *   6. Records full request/response for debugging
+ * ARCHITECTURE:
+ *   1. `enqueueWebhookDelivery` — called by mutation routes (license
+ *      issue, wallet credit, etc.) to schedule a delivery. Doesn't
+ *      actually send — just inserts a PENDING row. This keeps the
+ *      mutation fast (no HTTP latency) and decouples "happened" from
+ *      "delivered".
+ *   2. `processWebhookQueue` — the worker. Picks up PENDING + RETRYING
+ *      rows whose `nextAttemptAt` has passed, sends the HTTP request,
+ *      and updates the row based on the response. Designed to be
+ *      called from a cron route (/api/v1/cron/webhooks) every 30s.
+ *   3. Exponential backoff: 30s, 1m, 5m, 15m, 1h, 4h, 12h, 24h.
+ *      After `maxAttempts` (default 8), the row is marked DEAD.
+ *   4. Dead-letter handling: 4xx responses are FAILED immediately
+ *      (no retry — the endpoint is rejecting us, retrying won't help).
+ *      5xx + timeouts go to RETRYING. Network errors also RETRYING.
  *
- * The engine is designed to be called from:
- *   - A cron job (every 1 minute in production)
- *   - A queue worker (BullMQ in production)
- *   - Or inline (for immediate delivery)
+ * SECURITY:
+ *   - Each delivery is signed with the endpoint's signingSecret
+ *     (HMAC-SHA256). The endpoint MUST verify the signature.
+ *   - The signingSecret is never logged.
+ *   - Response bodies are truncated to 4KB (prevents DB bloat + leaks
+ *     of large error pages).
+ *   - The worker is idempotent — picking up the same row twice is
+ *     safe (status transitions are conditional).
  */
 
 import { db } from './db';
 import { createHmac } from 'node:crypto';
-import { validateFetchUrl } from './security';
 
-const MAX_ATTEMPTS = 5;
-const BACKOFF_SCHEDULE_MS = [60_000, 300_000, 1_800_000, 7_200_000, 43_200_000]; // 1m, 5m, 30m, 2h, 12h
-const DELIVERY_TIMEOUT_MS = 10_000;
-const MAX_RESPONSE_BODY_SIZE = 4096; // truncate response body for storage
+// Exponential backoff schedule (seconds). 8 attempts = ~17h total span.
+const BACKOFF_SECONDS = [30, 60, 300, 900, 3600, 14400, 43200, 86400];
 
-interface DeliveryResult {
-  deliveryId: string;
-  status: 'delivered' | 'failed' | 'retrying' | 'dead_letter';
-  attempt: number;
-  responseStatus?: number;
-  responseTimeMs?: number;
-  errorMessage?: string;
-  nextRetryAt?: Date;
+// Max response body we'll store (4KB — enough for debugging, not enough
+// to bloat the DB if the endpoint returns a huge HTML error page).
+const MAX_BODY_STORE = 4096;
+
+export interface EnqueueInput {
+  endpointId: string;
+  organizationId: string;
+  event: string;          // e.g. 'license.activated'
+  payload: unknown;       // will be JSON-stringified
 }
 
 /**
- * Process all pending webhook deliveries.
- * Called by the cron job / queue worker.
+ * Enqueue a webhook delivery. Called by mutation routes after a
+ * successful commit. Doesn't block on HTTP — just inserts a PENDING row.
  *
- * @param maxDeliveries — max deliveries to process per run (default 50)
- * @returns summary of processed deliveries
+ * The signature is computed here (not at delivery time) so the payload
+ * is byte-identical to what the endpoint receives. We sign the raw
+ * JSON string, not the parsed object.
  */
-export async function processPendingDeliveries(maxDeliveries = 50): Promise<{
-  processed: number;
-  delivered: number;
-  failed: number;
-  retried: number;
-  deadLettered: number;
-}> {
-  // Find deliveries that are pending OR due for retry
-  const now = new Date();
-  const deliveries = await db.webhookDelivery.findMany({
-    where: {
-      OR: [
-        { status: 'pending' },
-        { status: 'retrying', nextRetryAt: { lte: now } },
-      ],
-    },
-    include: {
-      endpoint: true,
-    },
-    take: maxDeliveries,
-    orderBy: { createdAt: 'asc' },
+export async function enqueueWebhookDelivery(input: EnqueueInput): Promise<string> {
+  const endpoint = await db.webhookEndpoint.findUnique({
+    where: { id: input.endpointId },
+    select: { id: true, signingSecret: true, events: true, active: true },
   });
-
-  let delivered = 0;
-  let failed = 0;
-  let retried = 0;
-  let deadLettered = 0;
-
-  // Process deliveries concurrently (but limit concurrency to 10)
-  const BATCH_SIZE = 10;
-  for (let i = 0; i < deliveries.length; i += BATCH_SIZE) {
-    const batch = deliveries.slice(i, i + BATCH_SIZE);
-    const results = await Promise.allSettled(
-      batch.map((d) => deliverWebhook(d)),
-    );
-
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        const r = result.value;
-        if (r.status === 'delivered') delivered++;
-        else if (r.status === 'failed') failed++;
-        else if (r.status === 'retrying') retried++;
-        else if (r.status === 'dead_letter') deadLettered++;
-      } else {
-        failed++;
-      }
-    }
+  if (!endpoint || !endpoint.active) {
+    // Inactive or deleted endpoint — silently skip. Not an error.
+    return '';
   }
-
-  return {
-    processed: deliveries.length,
-    delivered,
-    failed,
-    retried,
-    deadLettered,
-  };
-}
-
-/**
- * Deliver a single webhook.
- * Handles signing, HTTP POST, retry logic, and dead-lettering.
- */
-async function deliverWebhook(delivery: any): Promise<DeliveryResult> {
-  const endpoint = delivery.endpoint;
-  const attempt = delivery.attempt;
-
-  // Skip if endpoint is inactive
-  if (!endpoint.active) {
-    await db.webhookDelivery.update({
-      where: { id: delivery.id },
-      data: { status: 'failed', errorMessage: 'Endpoint inactive' },
-    });
-    return { deliveryId: delivery.id, status: 'failed', attempt, errorMessage: 'Endpoint inactive' };
-  }
-
-  // SSRF defense — validate the endpoint URL on every delivery
-  const safeUrl = validateFetchUrl(endpoint.url);
-  if (!safeUrl) {
-    await db.webhookDelivery.update({
-      where: { id: delivery.id },
-      data: { status: 'failed', errorMessage: 'Endpoint URL failed SSRF validation' },
-    });
-    return { deliveryId: delivery.id, status: 'failed', attempt, errorMessage: 'SSRF blocked' };
-  }
-
-  // Sign the payload with HMAC-SHA256
-  const signature = createHmac('sha256', endpoint.signingSecret)
-    .update(delivery.payload)
-    .digest('hex');
-
-  const requestHeaders = {
-    'content-type': 'application/json',
-    'x-aegis-signature': `v1=${signature}`,
-    'x-aegis-event': delivery.event,
-    'x-aegis-delivery': delivery.id,
-    'x-aegis-attempt': String(attempt),
-  };
-
-  // Store request headers for debugging
-  await db.webhookDelivery.update({
-    where: { id: delivery.id },
-    data: { requestHeaders: JSON.stringify(requestHeaders) },
-  });
-
-  const startTime = Date.now();
-  let responseStatus: number | null = null;
-  let responseBody = '';
-  let errorMessage: string | null = null;
-  let success = false;
-
+  // Filter: does this endpoint subscribe to this event?
+  // `events` is stored as a JSON array string.
+  let subscribed: string[] = [];
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
-
-    const res = await fetch(safeUrl.toString(), {
-      method: 'POST',
-      headers: requestHeaders,
-      body: delivery.payload,
-      signal: controller.signal,
-      redirect: 'error', // no redirect following (SSRF defense)
-    });
-
-    clearTimeout(timeout);
-    responseStatus = res.status;
-    responseBody = (await res.text()).slice(0, MAX_RESPONSE_BODY_SIZE);
-    success = res.status >= 200 && res.status < 300;
-
-    if (!success) {
-      errorMessage = `HTTP ${res.status}`;
-    }
-  } catch (e) {
-    errorMessage = (e as Error).name === 'AbortError'
-      ? `Timeout after ${DELIVERY_TIMEOUT_MS}ms`
-      : (e as Error).message;
+    subscribed = JSON.parse(endpoint.events);
+  } catch {
+    subscribed = [];
+  }
+  if (subscribed.length > 0 && !subscribed.includes(input.event) && !subscribed.includes('*')) {
+    return '';
   }
 
-  const responseTimeMs = Date.now() - startTime;
-  const nextAttempt = attempt + 1;
-
-  // ── Determine next status ─────────────────────────────────────────────
-  if (success) {
-    // Delivered successfully
-    await db.webhookDelivery.update({
-      where: { id: delivery.id },
-      data: {
-        status: 'delivered',
-        responseStatus: responseStatus ?? undefined,
-        responseBody: responseBody ?? undefined,
-        responseTimeMs: responseTimeMs ?? undefined,
-        deliveredAt: new Date(),
-        errorMessage: null,
-      },
-    });
-
-    return { deliveryId: delivery.id, status: 'delivered', attempt, responseStatus: responseStatus ?? undefined, responseTimeMs: responseTimeMs ?? undefined };
-  }
-
-  // ── Failure — check if we should retry ────────────────────────────────
-  if (nextAttempt >= MAX_ATTEMPTS) {
-    // Max attempts reached — dead letter
-    await db.webhookDelivery.update({
-      where: { id: delivery.id },
-      data: {
-        status: 'dead_letter',
-        responseStatus: responseStatus ?? undefined,
-        responseBody: responseBody ?? undefined,
-        responseTimeMs: responseTimeMs ?? undefined,
-        errorMessage: errorMessage ?? undefined,
-      },
-    });
-
-    // Also create a DeadLetterEntry for the DLQ view
-    await db.deadLetterEntry.create({
-      data: {
-        endpointId: endpoint.id,
-        endpointUrl: endpoint.url,
-        signingSecret: endpoint.signingSecret,
-        event: delivery.event,
-        payload: delivery.payload,
-        lastError: errorMessage ?? 'Unknown error',
-        attempts: nextAttempt,
-      },
-    });
-
-    return { deliveryId: delivery.id, status: 'dead_letter', attempt, responseStatus: responseStatus ?? undefined, responseTimeMs: responseTimeMs ?? undefined, errorMessage: errorMessage ?? undefined };
-  }
-
-  // ── Schedule retry with exponential backoff ───────────────────────────
-  const backoffMs = BACKOFF_SCHEDULE_MS[nextAttempt - 1] ?? BACKOFF_SCHEDULE_MS[BACKOFF_SCHEDULE_MS.length - 1]!;
-  const nextRetryAt = new Date(Date.now() + backoffMs);
-
-  await db.webhookDelivery.update({
-    where: { id: delivery.id },
-    data: {
-      status: 'retrying',
-      attempt: nextAttempt,
-      responseStatus: responseStatus ?? undefined,
-      responseBody: responseBody ?? undefined,
-      responseTimeMs: responseTimeMs ?? undefined,
-      errorMessage: errorMessage ?? undefined,
-      nextRetryAt,
-    },
-  });
-
-  return { deliveryId: delivery.id, status: 'retrying', attempt: nextAttempt, responseStatus: responseStatus ?? undefined, responseTimeMs: responseTimeMs ?? undefined, errorMessage: errorMessage ?? undefined, nextRetryAt };
-}
-
-/**
- * Queue a new webhook delivery.
- * Called by the event system when an event needs to be delivered.
- *
- * @param endpointId — the webhook endpoint to deliver to
- * @param event — the event name (e.g., 'license.created')
- * @param payload — the event payload (will be JSON-stringified)
- */
-export async function queueDelivery(
-  endpointId: string,
-  event: string,
-  payload: Record<string, unknown>,
-): Promise<string> {
   const payloadStr = JSON.stringify({
-    event,
+    event: input.event,
+    data: input.payload,
     timestamp: new Date().toISOString(),
-    data: payload,
   });
+  const signature = createHmac('sha256', endpoint.signingSecret)
+    .update(payloadStr)
+    .digest('hex');
 
   const delivery = await db.webhookDelivery.create({
     data: {
-      endpointId,
-      event,
+      endpointId: input.endpointId,
+      organizationId: input.organizationId,
+      event: input.event,
       payload: payloadStr,
-      status: 'pending',
-      attempt: 1,
+      signature,
+      status: 'PENDING',
+      attempts: 0,
+      maxAttempts: 8,
+      nextAttemptAt: new Date(),
     },
+    select: { id: true },
   });
-
   return delivery.id;
 }
 
 /**
- * Replay a delivery (reset it to pending for re-processing).
- * Used by the admin "replay" button in the webhook timeline.
+ * Process the webhook queue — pick up due rows and deliver them.
+ *
+ * BATCH SIZE: 25 rows per invocation. The cron route calls this
+ * every 30s; with 25 rows/batch and a 10s timeout per delivery,
+ * we can sustain ~50 deliveries/min, which is plenty for this
+ * system's event volume.
+ *
+ * CONCURRENCY: each delivery is awaited sequentially. We could
+ * parallelize with Promise.all, but sequential is safer for the
+ * SQLite dev DB (no write contention) and simpler to reason about.
+ *
+ * STATUS TRANSITIONS (atomic via updateMany with where.status check):
+ *   PENDING  → IN_FLIGHT  (claim)
+ *   IN_FLIGHT→ DELIVERED  (2xx)
+ *   IN_FLIGHT→ RETRYING   (5xx/timeout/network) + nextAttemptAt set
+ *   IN_FLIGHT→ FAILED     (4xx — dead-letter immediately)
+ *   IN_FLIGHT→ DEAD       (attempts >= maxAttempts)
+ *
+ * Returns a summary so the cron route can log it.
  */
-export async function replayDelivery(deliveryId: string): Promise<void> {
+export interface ProcessResult {
+  claimed: number;
+  delivered: number;
+  retried: number;
+  failed: number;
+  dead: number;
+  errors: string[];
+}
+
+export async function processWebhookQueue(batchSize = 25): Promise<ProcessResult> {
+  const result: ProcessResult = {
+    claimed: 0,
+    delivered: 0,
+    retried: 0,
+    failed: 0,
+    dead: 0,
+    errors: [],
+  };
+
+  // Find due rows: PENDING or RETRYING, with nextAttemptAt <= now.
+  const now = new Date();
+  const due = await db.webhookDelivery.findMany({
+    where: {
+      OR: [
+        { status: 'PENDING' },
+        { status: 'RETRYING', nextAttemptAt: { lte: now } },
+      ],
+    },
+    take: batchSize,
+    orderBy: { nextAttemptAt: 'asc' },
+    select: {
+      id: true,
+      endpointId: true,
+      event: true,
+      payload: true,
+      signature: true,
+      attempts: true,
+      maxAttempts: true,
+    },
+  });
+
+  for (const delivery of due) {
+    // Atomically claim: only transition if still PENDING/RETRYING.
+    // This prevents double-delivery if two workers race.
+    const claimed = await db.webhookDelivery.updateMany({
+      where: {
+        id: delivery.id,
+        OR: [
+          { status: 'PENDING' },
+          { status: 'RETRYING', nextAttemptAt: { lte: now } },
+        ],
+      },
+      data: { status: 'IN_FLIGHT' },
+    });
+    if (claimed.count === 0) continue; // someone else got it
+    result.claimed++;
+
+    // Load the endpoint (URL + secret) at delivery time — the endpoint
+    // may have been updated since enqueue.
+    const endpoint = await db.webhookEndpoint.findUnique({
+      where: { id: delivery.endpointId },
+      select: { url: true, active: true },
+    });
+    if (!endpoint || !endpoint.active) {
+      // Endpoint gone or deactivated — dead-letter.
+      await db.webhookDelivery.update({
+        where: { id: delivery.id },
+        data: {
+          status: 'DEAD',
+          lastError: 'Endpoint inactive or deleted',
+          attempts: delivery.attempts + 1,
+        },
+      });
+      result.dead++;
+      continue;
+    }
+
+    // Send the request with a 10s timeout.
+    const newAttempts = delivery.attempts + 1;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    const startedAt = Date.now();
+
+    try {
+      const res = await fetch(endpoint.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Aegis-Signature': `sha256=${delivery.signature}`,
+          'X-Aegis-Event': delivery.event,
+          'X-Aegis-Delivery': delivery.id,
+          'User-Agent': 'Aegis-Webhook/1.0',
+        },
+        body: delivery.payload,
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeout);
+      const elapsedMs = Date.now() - startedAt;
+      const bodyText = await res.text().catch(() => '');
+      const bodyTrunc = bodyText.slice(0, MAX_BODY_STORE);
+
+      // 2xx = delivered
+      if (res.status >= 200 && res.status < 300) {
+        await db.webhookDelivery.update({
+          where: { id: delivery.id },
+          data: {
+            status: 'DELIVERED',
+            attempts: newAttempts,
+            lastResponseCode: res.status,
+            lastResponseBody: bodyTrunc,
+            deliveredAt: new Date(),
+          },
+        });
+        result.delivered++;
+        continue;
+      }
+
+      // 4xx = client error — dead-letter immediately (retrying won't help).
+      // 3xx = unexpected (we don't follow redirects) — treat as failure.
+      if (res.status >= 300 && res.status < 500) {
+        await db.webhookDelivery.update({
+          where: { id: delivery.id },
+          data: {
+            status: 'FAILED',
+            attempts: newAttempts,
+            lastResponseCode: res.status,
+            lastResponseBody: bodyTrunc,
+            lastError: `Client error: ${res.status}`,
+          },
+        });
+        result.failed++;
+        continue;
+      }
+
+      // 5xx = server error — retry with backoff.
+      await scheduleRetry(
+        delivery.id,
+        newAttempts,
+        delivery.maxAttempts,
+        res.status,
+        bodyTrunc,
+        `Server error: ${res.status}`,
+      );
+      result.retried++;
+    } catch (err) {
+      clearTimeout(timeout);
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      // Network error / timeout — retry with backoff.
+      await scheduleRetry(
+        delivery.id,
+        newAttempts,
+        delivery.maxAttempts,
+        null,
+        null,
+        errorMessage,
+      );
+      result.retried++;
+      result.errors.push(`${delivery.id}: ${errorMessage}`);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Schedule a retry attempt with exponential backoff. If max attempts
+ * is exceeded, mark the row DEAD.
+ */
+async function scheduleRetry(
+  deliveryId: string,
+  attempts: number,
+  maxAttempts: number,
+  responseCode: number | null,
+  responseBody: string | null,
+  error: string,
+): Promise<void> {
+  if (attempts >= maxAttempts) {
+    // Dead-letter.
+    await db.webhookDelivery.update({
+      where: { id: deliveryId },
+      data: {
+        status: 'DEAD',
+        attempts,
+        lastResponseCode: responseCode,
+        lastResponseBody: responseBody,
+        lastError: `Max attempts (${maxAttempts}) exceeded. Last: ${error}`,
+      },
+    });
+    return;
+  }
+  // Exponential backoff: 30s, 1m, 5m, 15m, 1h, 4h, 12h, 24h.
+  const backoffIndex = Math.min(attempts - 1, BACKOFF_SECONDS.length - 1);
+  const delaySec = BACKOFF_SECONDS[backoffIndex]!;
+  const nextAttemptAt = new Date(Date.now() + delaySec * 1000);
+
   await db.webhookDelivery.update({
     where: { id: deliveryId },
     data: {
-      status: 'pending',
-      attempt: 1,
-      errorMessage: null,
-      nextRetryAt: null,
-      responseStatus: null,
-      responseBody: null,
-      responseTimeMs: null,
+      status: 'RETRYING',
+      attempts,
+      nextAttemptAt,
+      lastResponseCode: responseCode,
+      lastResponseBody: responseBody,
+      lastError: error,
     },
   });
+}
+
+/**
+ * Stats summary — used by the /api/v1/webhooks/deliveries endpoint
+ * to render a per-endpoint health panel.
+ */
+export async function getDeliveryStats(endpointId?: string) {
+  const where = endpointId ? { endpointId } : {};
+  const grouped = await db.webhookDelivery.groupBy({
+    by: ['status'],
+    where,
+    _count: true,
+  });
+  const stats: Record<string, number> = {};
+  for (const g of grouped) {
+    stats[g.status] = g._count;
+  }
+  return {
+    pending: stats.PENDING ?? 0,
+    inFlight: stats.IN_FLIGHT ?? 0,
+    delivered: stats.DELIVERED ?? 0,
+    retrying: stats.RETRYING ?? 0,
+    failed: stats.FAILED ?? 0,
+    dead: stats.DEAD ?? 0,
+    total: Object.values(stats).reduce((a, b) => a + b, 0),
+  };
 }

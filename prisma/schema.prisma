@@ -345,7 +345,48 @@ model WebhookEndpoint {
   @@index([organizationId])
 }
 
-// WebhookDelivery model is defined later in the new-features section
+// ── Webhook delivery queue ─────────────────────────────────────────────
+// Per master spec §8.4: "Webhook delivery with retries + exponential
+// backoff (max 24h retention)."
+//
+// Lifecycle:
+//   PENDING  → IN_FLIGHT (worker picked it up)
+//   IN_FLIGHT→ DELIVERED (2xx response)
+//   IN_FLIGHT→ FAILED    (4xx response — dead-letter, no retry)
+//   IN_FLIGHT→ RETRYING  (5xx or timeout — backoff + reschedule)
+//   RETRYING → IN_FLIGHT (after nextAttemptAt)
+//   RETRYING → DEAD      (after maxAttempts exceeded)
+//
+// Dead-letter rows are retained 30 days for forensic analysis, then
+// cleaned up by a cron.
+
+model WebhookDelivery {
+  id            String   @id @default(cuid())
+  endpointId    String
+  endpoint      WebhookEndpoint @relation(fields: [endpointId], references: [id])
+  organizationId String
+  event         String   // e.g. 'license.activated', 'wallet.credited'
+  payload       String   // JSON body sent to the endpoint
+  signature     String   // HMAC-SHA256 of payload, sent as X-Aegis-Signature
+
+  status        String   @default("PENDING") // PENDING | IN_FLIGHT | DELIVERED | RETRYING | FAILED | DEAD
+  attempts      Int      @default(0)
+  maxAttempts   Int      @default(8)          // 8 attempts = ~4h total with exp backoff
+  nextAttemptAt DateTime @default(now())
+
+  // Last delivery details (for debugging + audit)
+  lastResponseCode Int?
+  lastResponseBody String?  // truncated to 4KB
+  lastError         String?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deliveredAt   DateTime?
+
+  @@index([status, nextAttemptAt])  // worker's primary query
+  @@index([endpointId])
+  @@index([organizationId])
+}
 
 model AuditLog {
   id         String   @id @default(cuid())
@@ -940,28 +981,6 @@ model SdkTelemetry {
   @@index([language])
   @@index([event])
   @@index([timestamp])
-}
-
-model WebhookDelivery {
-  id              String   @id @default(cuid())
-  endpointId      String
-  endpoint        WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
-  event           String
-  payload         String
-  requestHeaders  String   @default("{}") // JSON
-  responseStatus  Int?
-  responseBody    String?
-  responseTimeMs  Int?
-  attempt         Int      @default(1)
-  status          String   @default("pending") // pending | delivered | failed | retrying | dead_letter
-  nextRetryAt     DateTime?
-  errorMessage    String?
-  deliveredAt     DateTime?
-  createdAt       DateTime @default(now())
-
-  @@index([endpointId])
-  @@index([status])
-  @@index([createdAt])
 }
 
 model FeatureModule {

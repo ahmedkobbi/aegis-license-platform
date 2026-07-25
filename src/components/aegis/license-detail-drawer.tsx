@@ -19,7 +19,7 @@ import {
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useLicenses, useCustomers, useProducts, usePolicies, useMachines, useAuditLogs } from '@/lib/hooks';
-import { type Machine } from '@/lib/mock-data';
+import { type Machine } from '@/lib/types';
 import { LicenseStatusBadge, MachineLockBadge } from './status-badges';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';

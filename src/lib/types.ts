@@ -1,14 +1,26 @@
 /**
- * Aegis — Type definitions only.
+ * Aegis — shared TypeScript types for client-facing data shapes.
  *
- * All runtime data has been migrated to the real Prisma/SQLite database.
- * Components fetch via TanStack Query hooks in @/lib/hooks.ts.
+ * These mirror the Prisma models but are kept as plain interfaces (no
+ * `Date` objects — everything is `string` ISO-8601) so they JSON-serialize
+ * cleanly across the API boundary and stay usable in client components.
  *
- * This file is kept ONLY for the TypeScript types used by components.
- * No runtime data lives here.
+ * WHY A SEPARATE FILE (vs. importing from `@prisma/client`)?
+ *   1. The Prisma client is a server-only dependency — importing it from
+ *      client components would balloon the bundle and leak DB credentials.
+ *   2. Prisma's `DateTime` becomes `Date` in TS, which doesn't survive
+ *      JSON serialization. We use `string` here so the type matches the
+ *      actual on-the-wire shape.
+ *   3. Some fields (like `License.customer`, `Machine.customerName`) are
+ *      joined at the API layer — they're not Prisma columns. The
+ *      interfaces here reflect the API response shape, not the DB row.
+ *
+ * Source of truth: prisma/schema.prisma. Update both together.
  */
 
-export type Role = 'OWNER' | 'ADMIN' | 'BILLING' | 'SUPPORT' | 'READONLY';
+// ── Unions (mirror Prisma enums) ────────────────────────────────────────
+
+export type Role = 'OWNER' | 'ADMIN' | 'BILLING' | 'SUPPORT' | 'READONLY' | 'CUSTOMER';
 
 export type PolicyType = 'PERPETUAL' | 'SUBSCRIPTION' | 'TRIAL' | 'FLOATING';
 
@@ -37,7 +49,7 @@ export type TicketStatus = 'OPEN' | 'RESOLVED' | 'ESCALATED';
 
 export type TicketPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 
-// ── Shapes (mirror Prisma models; kept as plain interfaces for the client) ──
+// ── Shapes ──────────────────────────────────────────────────────────────
 
 export interface Organization {
   id: string;

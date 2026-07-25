@@ -21,7 +21,7 @@ import {
   type MachineLockState,
   type DeviceCommand,
   type TamperSignal,
-} from '@/lib/mock-data';
+} from '@/lib/types';
 import { MachineLockBadge, CommandStatusBadge, CommandTypeIcon } from './status-badges';
 import { formatDateTime, formatRelative, maskKey, truncateMiddle } from '@/lib/format';
 import { Button } from '@/components/ui/button';

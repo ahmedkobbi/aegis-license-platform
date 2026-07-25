@@ -6,7 +6,7 @@ import { Plus, Send, ArrowUpCircle, CheckCircle2, Mail } from 'lucide-react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useSupportTickets, useCustomers } from '@/lib/hooks';
-import { type SupportTicket } from '@/lib/mock-data';
+import { type SupportTicket } from '@/lib/types';
 import { TicketStatusBadge, TicketPriorityBadge } from './status-badges';
 import { formatRelative, formatDateTime } from '@/lib/format';
 import { Button } from '@/components/ui/button';

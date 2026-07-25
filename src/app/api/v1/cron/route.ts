@@ -1,7 +1,7 @@
 import { apiSuccess, apiError, generateRequestId } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { evaluateAllRules } from '@/lib/lifecycle-engine';
-import { processPendingDeliveries } from '@/lib/webhook-engine';
+import { processWebhookQueue } from '@/lib/webhook-engine';
 import { checkExpiredEvidence, autoCollectEvidence } from '@/lib/compliance-engine';
 import { processPayouts } from '@/lib/partner-engine';
 
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
 
   // ── 2. Webhook deliveries ─────────────────────────────────────────────
   try {
-    results.webhookDeliveries = await processPendingDeliveries(50);
+    results.webhookDeliveries = await processWebhookQueue(50);
   } catch (e) {
     results.webhookDeliveries = { error: (e as Error).message };
   }

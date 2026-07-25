@@ -7,7 +7,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useLocale } from './locale-provider';
 import { useMotionPrefs } from './motion-provider';
 import { useWalletBalance, useWalletTransactions } from '@/lib/hooks';
-import { type PaymentProvider } from '@/lib/mock-data';
+import { type PaymentProvider } from '@/lib/types';
 import { TransactionStatusBadge } from './status-badges';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { Button } from '@/components/ui/button';

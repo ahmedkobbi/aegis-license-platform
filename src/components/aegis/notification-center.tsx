@@ -25,7 +25,7 @@ import {
 import { cn } from '@/lib/utils';
 import { formatRelative } from '@/lib/format';
 import { useAuditLogs, useMachines, useAnomalies } from '@/lib/hooks';
-import { type AuditLog, type TamperSignal } from '@/lib/mock-data';
+import { type AuditLog, type TamperSignal } from '@/lib/types';
 import { toastSuccess } from './toast';
 
 type NotificationItem = {

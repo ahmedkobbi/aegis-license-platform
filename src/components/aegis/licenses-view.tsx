@@ -23,7 +23,7 @@ import { useLicenses, usePolicies, useIssueLicense } from '@/lib/hooks';
 import {
   type License,
   type LicenseStatus,
-} from '@/lib/mock-data';
+} from '@/lib/types';
 import { LicenseStatusBadge } from './status-badges';
 import { formatDate } from '@/lib/format';
 import type { TranslationKey } from '@/lib/i18n';

@@ -25,6 +25,7 @@ import {
   LifeBuoy,
   Send,
   Plus,
+  UserCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { useLocale } from './locale-provider';
@@ -33,9 +34,10 @@ import { useTheme } from 'next-themes';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCustomers, useLicenses, useMachines, usePolicies, useProducts, useSupportTickets, useWalletTransactions } from '@/lib/hooks';
-import { type License, type Machine, type WalletTransaction } from '@/lib/mock-data';;
+import { type License, type Machine, type WalletTransaction } from '@/lib/types';;
 import { LicenseStatusBadge, MachineLockBadge, TransactionStatusBadge } from './status-badges';
 import { AegisMark } from './aegis-mark';
+import { ProfileView } from './profile-view';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -67,7 +69,7 @@ import { cn } from '@/lib/utils';
  * demonstrate the UX without a separate build target.
  */
 
-type PortalTab = 'licenses' | 'machines' | 'wallet' | 'invoices' | 'support' | 'settings';
+type PortalTab = 'licenses' | 'machines' | 'wallet' | 'invoices' | 'support' | 'profile' | 'settings';
 
 export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string }) {
 
@@ -207,6 +209,9 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
             <TabsTrigger value="support" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
               <LifeBuoy className="size-4" /> Support
             </TabsTrigger>
+            <TabsTrigger value="profile" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
+              <UserCircle className="size-4" /> Profile
+            </TabsTrigger>
             <TabsTrigger value="settings" className="rounded-xl gap-2 data-[state=active]:bg-[var(--accent)]">
               <Shield className="size-4" /> {t('nav.settings')}
             </TabsTrigger>
@@ -299,6 +304,15 @@ export function CustomerPortal({ customerId = 'cus_001' }: { customerId?: string
           {/* Support tab — submit a ticket + view existing tickets */}
           <TabsContent value="support" className="mt-4 space-y-4">
             <PortalSupportTab customerId={customerId} customerName={customer.name ?? customer.email} />
+          </TabsContent>
+
+          {/* Profile tab — embeds the shared ProfileView component so the
+              customer gets the exact same UI as staff (with the permission
+              matrix enforced server-side). The email field renders as
+              read-only for customer sessions; the customer can change
+              their name + password here. */}
+          <TabsContent value="profile" className="mt-4">
+            <ProfileView />
           </TabsContent>
 
           <TabsContent value="settings" className="mt-4 space-y-4">

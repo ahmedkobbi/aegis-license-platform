@@ -21,7 +21,7 @@ import {
   type TicketStatus,
   type TransactionStatus,
   type TicketPriority,
-} from '@/lib/mock-data';
+} from '@/lib/types';
 
 type Variant = 'default' | 'success' | 'warning' | 'destructive' | 'info' | 'muted';
 
