@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
 
   // Tight rate limit on auth (credential-stuffing defense).
-  const rl = checkRateLimit(`rl:login:${ip}`, { limit: 10, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:login:${ip}`, { limit: 10, windowMs: 60_000 });
   if (!rl.allowed) {
     return NextResponse.json(
       { error: { code: 'RATE_LIMITED', message: 'Too many login attempts', requestId } },

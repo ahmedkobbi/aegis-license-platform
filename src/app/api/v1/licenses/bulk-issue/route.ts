@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
 
-  const rl = checkRateLimit(`rl:bulk:${ip}`, { limit: 10, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:bulk:${ip}`, { limit: 10, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many bulk operations', { requestId, status: 429 });
 
   // Idempotency

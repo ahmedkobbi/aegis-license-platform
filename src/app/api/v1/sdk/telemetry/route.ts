@@ -64,7 +64,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:sdk-telemetry:${ip}`, { limit: 1000, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:sdk-telemetry:${ip}`, { limit: 1000, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many telemetry events', { requestId, status: 429 });
 
   let body: unknown;

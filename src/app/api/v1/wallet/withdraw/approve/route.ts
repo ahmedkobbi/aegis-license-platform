@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response!;
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:withdraw-approve:${ip}`, { limit: 30, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:withdraw-approve:${ip}`, { limit: 30, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many requests', { requestId, status: 429 });
 
   let body: unknown;

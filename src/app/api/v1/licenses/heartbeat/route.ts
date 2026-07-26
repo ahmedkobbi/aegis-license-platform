@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
 
   const rlConfig = getRateLimitConfig('POST', '/v1/licenses/heartbeat');
-  const rl = checkRateLimit(`rl:heartbeat:${ip}`, rlConfig);
+  const rl = await checkRateLimit(`rl:heartbeat:${ip}`, rlConfig);
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter ?? 60, requestId);
 
   let body: unknown;

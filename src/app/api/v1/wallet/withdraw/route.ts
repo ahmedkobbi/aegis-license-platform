@@ -37,7 +37,7 @@ export async function POST(request: Request) {
 
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:wallet-withdraw:${ip}`, { limit: 10, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:wallet-withdraw:${ip}`, { limit: 10, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many requests', { requestId, status: 429 });
 
   let body: unknown;

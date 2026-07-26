@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 
   // 200 req/min per IP (per §10: "sane-but-capped limits on /validate").
   const rlConfig = { limit: 200, windowMs: 60_000 };
-  const rl = checkRateLimit(`rl:validate:${ip}`, rlConfig);
+  const rl = await checkRateLimit(`rl:validate:${ip}`, rlConfig);
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter ?? 60, requestId);
 
   let body: unknown;

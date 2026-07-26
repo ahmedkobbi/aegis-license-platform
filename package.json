@@ -16,7 +16,6 @@
     "db:reset": "prisma migrate reset",
     "dev:admin": "next dev -p 3000",
     "dev:portal": "next dev -p 3001",
-    "dev:api": "cd apps/api && npm run start:dev",
     "build:all": "turbo build",
     "test:all": "turbo test",
     "lint:all": "turbo lint"
@@ -85,6 +84,7 @@
     "react-resizable-panels": "^3.0.3",
     "react-syntax-highlighter": "^15.6.1",
     "recharts": "^2.15.4",
+    "redis": "^6.1.0",
     "sharp": "^0.34.3",
     "sonner": "^2.0.6",
     "tailwind-merge": "^3.3.1",
@@ -96,6 +96,7 @@
     "zustand": "^5.0.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.0",
     "@tailwindcss/postcss": "^4",
     "@types/react": "^19",
     "@types/react-dom": "^19",

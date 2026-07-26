@@ -80,7 +80,7 @@ export async function GET(request: Request) {
   const user = auth.user!;
 
   // Rate limit: 5 exports / hour / user.
-  const rl = checkRateLimit(`rl:audit-export:${user.id}`, {
+  const rl = await checkRateLimit(`rl:audit-export:${user.id}`, {
     limit: 5,
     windowMs: 60 * 60_000,
   });

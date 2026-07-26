@@ -43,7 +43,7 @@ const TOKEN_TTL_MS = 60 * 60_000; // 1 hour
 export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:forgot:${ip}`, { limit: 5, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:forgot:${ip}`, { limit: 5, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many requests', { requestId, status: 429 });
 
   let body: unknown;

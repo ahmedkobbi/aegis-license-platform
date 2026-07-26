@@ -41,7 +41,7 @@ export async function GET(request: Request) {
 
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:sso-config:${ip}`, { limit: 20, windowMs: 60000 });
+  const rl = await checkRateLimit(`rl:sso-config:${ip}`, { limit: 20, windowMs: 60000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many requests', { requestId, status: 429 });
 
 

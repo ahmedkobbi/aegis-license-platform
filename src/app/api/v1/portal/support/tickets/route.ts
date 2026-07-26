@@ -5,9 +5,11 @@ import { requireAuth } from '@/lib/session';
 import { z } from 'zod';
 
 /**
- * POST /api/v1/portal/support/tickets
+ * GET /api/v1/portal/support/tickets
+ *   List the customer's own support tickets (server-scoped by session.customerId).
  *
- * Customer self-service support ticket submission. The customer can
+ * POST /api/v1/portal/support/tickets
+ *   Customer self-service support ticket submission. The customer can
  * create a new support ticket from the portal. The ticket is scoped to
  * their customerId (read from the session, never from the body).
  *
@@ -30,6 +32,62 @@ const TicketSchema = z.object({
   priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional().default('NORMAL'),
 });
 
+/**
+ * GET /api/v1/portal/support/tickets
+ * Lists the customer's own tickets. Scoped by session.customerId.
+ */
+export async function GET(request: Request) {
+  const auth = await requireAuth(request, { role: ['CUSTOMER'] });
+  if (!auth.ok) return auth.response!;
+
+  const requestId = generateRequestId();
+  const customerId = auth.user!.customerId;
+  if (!customerId) {
+    return apiError('FORBIDDEN', 'Customer account not linked', { requestId, status: 403 });
+  }
+
+  const url = new URL(request.url);
+  const status = url.searchParams.get('status');
+  const page = parseInt(url.searchParams.get('page') ?? '1', 10);
+  const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '50', 10), 100);
+  const offset = (page - 1) * limit;
+
+  const where = {
+    customerId,
+    ...(status && status !== 'ALL' ? { status } : {}),
+  };
+
+  const [total, rows] = await Promise.all([
+    db.supportTicket.count({ where }),
+    db.supportTicket.findMany({
+      where,
+      skip: offset,
+      take: limit,
+      orderBy: { updatedAt: 'desc' },
+      select: {
+        id: true,
+        subject: true,
+        status: true,
+        priority: true,
+        createdAt: true,
+        updatedAt: true,
+        customerName: true,
+      },
+    }),
+  ]);
+
+  return apiSuccess(
+    {
+      tickets: rows.map((t) => ({
+        ...t,
+        createdAt: t.createdAt.toISOString(),
+        updatedAt: t.updatedAt.toISOString(),
+      })),
+    },
+    { requestId, total, page, pageSize: limit },
+  );
+}
+
 export async function POST(request: Request) {
   const auth = await requireAuth(request, { role: ['CUSTOMER'] });
   if (!auth.ok) return auth.response!;
@@ -43,7 +101,7 @@ export async function POST(request: Request) {
   }
 
   // Rate limit: 5 tickets / hour per customer.
-  const rl = checkRateLimit(`rl:portal-ticket:${customerId}`, {
+  const rl = await checkRateLimit(`rl:portal-ticket:${customerId}`, {
     limit: 5,
     windowMs: 60 * 60_000,
   });

@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
 
-  const rl = checkRateLimit(`rl:verify-email:${ip}`, { limit: 10, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:verify-email:${ip}`, { limit: 10, windowMs: 60_000 });
   if (!rl.allowed) {
     return apiError('RATE_LIMITED', 'Too many verification attempts', {
       requestId,

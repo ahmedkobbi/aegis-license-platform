@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   const user = auth.user!;
 
   // Stricter rate limit for password changes — 5 per 15 min.
-  const rl = checkRateLimit(`rl:profile:pwd:${user.id}`, {
+  const rl = await checkRateLimit(`rl:profile:pwd:${user.id}`, {
     limit: 5,
     windowMs: 15 * 60_000,
   });

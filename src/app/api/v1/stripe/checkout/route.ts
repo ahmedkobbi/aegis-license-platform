@@ -34,7 +34,7 @@ const Schema = z.object({
 export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:stripe-checkout:${ip}`, { limit: 10, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:stripe-checkout:${ip}`, { limit: 10, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many payment requests', { requestId, status: 429 });
 
   const auth = await requireAuth(request, { scope: 'wallet:write' });

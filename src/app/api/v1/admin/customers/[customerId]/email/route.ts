@@ -51,7 +51,7 @@ export async function PATCH(
 
   // Rate limit per admin: 5 email changes / hour. This is high-risk, so
   // we keep the limit tight.
-  const rl = checkRateLimit(`rl:cust:email:${auth.user!.id}`, {
+  const rl = await checkRateLimit(`rl:cust:email:${auth.user!.id}`, {
     limit: 5,
     windowMs: 60 * 60_000,
   });

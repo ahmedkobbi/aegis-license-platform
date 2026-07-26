@@ -50,7 +50,7 @@ export async function POST(
   const { customerId } = await params;
 
   // Rate limit: 3 resets / hour / admin. Tight — this is high-risk.
-  const rl = checkRateLimit(`rl:cust:pwdreset:${auth.user!.id}`, {
+  const rl = await checkRateLimit(`rl:cust:pwdreset:${auth.user!.id}`, {
     limit: 3,
     windowMs: 60 * 60_000,
   });

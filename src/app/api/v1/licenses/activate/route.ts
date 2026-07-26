@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   const userAgent = getUserAgent(request.headers);
 
   const rlConfig = getRateLimitConfig('POST', '/v1/licenses/activate');
-  const rl = checkRateLimit(`rl:activate:${ip}`, rlConfig);
+  const rl = await checkRateLimit(`rl:activate:${ip}`, rlConfig);
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter ?? 60, requestId);
 
   const idempotencyKey = request.headers.get('idempotency-key');

@@ -52,7 +52,7 @@ export async function POST(
   }
 
   // Rate limit: 10 deactivations / hour per customer.
-  const rl = checkRateLimit(`rl:portal-deactivate:${customerId}`, {
+  const rl = await checkRateLimit(`rl:portal-deactivate:${customerId}`, {
     limit: 10,
     windowMs: 60 * 60_000,
   });

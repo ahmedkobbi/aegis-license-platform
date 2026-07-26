@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
 
-  const rl = checkRateLimit(`rl:reset-pwd:${ip}`, { limit: 5, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:reset-pwd:${ip}`, { limit: 5, windowMs: 60_000 });
   if (!rl.allowed) {
     return apiError('RATE_LIMITED', 'Too many reset attempts', {
       requestId,

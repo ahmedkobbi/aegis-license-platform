@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
 
-  const rl = checkRateLimit(`rl:refresh:${ip}`, { limit: 10, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:refresh:${ip}`, { limit: 10, windowMs: 60_000 });
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter ?? 60, requestId);
 
   let body: unknown;

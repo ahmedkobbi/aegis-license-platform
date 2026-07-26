@@ -56,7 +56,7 @@ export async function POST(request: Request) {
   // possibilities; 10/min = 600/hour = 0.06% hit rate — well below the
   // ~2.8% reset window risk. For production with TOTP replay protection
   // (rejecting reused codes), this is sufficient.
-  const rl = checkRateLimit(`rl:totp-login:${ip}`, { limit: 10, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:totp-login:${ip}`, { limit: 10, windowMs: 60_000 });
   if (!rl.allowed) {
     return NextResponse.json(
       { error: { code: 'RATE_LIMITED', message: 'Too many MFA attempts', requestId } },

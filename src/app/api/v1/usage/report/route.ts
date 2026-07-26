@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   const ip = getClientIp(request.headers);
 
   const rlConfig = getRateLimitConfig('POST', '/v1/usage/report');
-  const rl = checkRateLimit(`rl:usage:${ip}`, rlConfig);
+  const rl = await checkRateLimit(`rl:usage:${ip}`, rlConfig);
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter ?? 60, requestId);
 
   const idempotencyKey = request.headers.get('idempotency-key');

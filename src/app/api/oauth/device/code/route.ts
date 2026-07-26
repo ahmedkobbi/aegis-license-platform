@@ -9,7 +9,7 @@ import { checkRateLimit, getClientIp } from '@/lib/api-middleware';
 export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:device_code:${ip}`, { limit: 20, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:device_code:${ip}`, { limit: 20, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many requests', { requestId, status: 429 });
 
   let body: unknown;

@@ -14,7 +14,7 @@ const Schema = z.object({
 export async function POST(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:nft-transfer:${ip}`, { limit: 20, windowMs: 3600_000 });
+  const rl = await checkRateLimit(`rl:nft-transfer:${ip}`, { limit: 20, windowMs: 3600_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many transfers', { requestId, status: 429 });
 
   const auth = await requireAuth(request, { role: ['OWNER', 'ADMIN'] });

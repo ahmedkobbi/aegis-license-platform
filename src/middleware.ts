@@ -54,7 +54,7 @@ function isExempt(pathname: string): boolean {
   return EXEMPT_PATHS.some((p) => pathname.startsWith(p));
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { method, nextUrl, headers } = request;
   const pathname = nextUrl.pathname;
 
@@ -128,10 +128,22 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  // ── 4. Inject request ID for tracing ────────────────────────────────
+  // ── 4. Inject request ID for tracing + record metrics ────────────────
   const response = NextResponse.next();
   const requestId = request.headers.get('x-request-id') ?? crypto.randomUUID();
   response.headers.set('x-request-id', requestId);
+
+  // Record HTTP metrics (non-blocking — fire-and-forget).
+  // We can't measure duration here (middleware doesn't see the response),
+  // but we can count requests. Duration is measured by the route handlers
+  // or by the observability layer wrapping them.
+  try {
+    const { metrics } = await import('@/lib/metrics');
+    metrics.increment('aegis_http_requests_total', {
+      method,
+      path: pathname.split('/').slice(0, 3).join('/') || '/', // group by /api/v1/<resource>
+    });
+  } catch { /* metrics are non-critical */ }
 
   return response;
 }

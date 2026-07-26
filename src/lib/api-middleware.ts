@@ -1,23 +1,23 @@
 /**
- * In-memory rate limiter + idempotency key store.
+ * API middleware utilities — idempotency, IP extraction, user-agent parsing.
+ *
+ * Rate limiting is implemented in ./rate-limiter.ts (Redis-backed with
+ * in-memory fallback). This file re-exports it for backward compatibility.
  *
  * Per master spec §10:
  *   - "Rate limiting (@nestjs/throttler + Valkey/Redis) — tight limits on
  *     auth endpoints (credential-stuffing defense), sane-but-capped limits
  *     on /validate and /heartbeat."
  *   - "Idempotency-Key support on every mutating endpoint."
- *
- * In production these live in Valkey/Redis so they're shared across API
- * instances. For this demo we use an in-memory Map — the contract is
- * identical, just swap the implementation.
  */
 
-interface RateLimitEntry {
-  count: number;
-  resetAt: number;
-}
+import { checkRateLimit, getRateLimitConfig, RATE_LIMITS, type RateLimitConfig } from './rate-limiter';
 
-const rateLimitStore = new Map<string, RateLimitEntry>();
+// Re-export rate limiting for consumers that import from api-middleware
+export { checkRateLimit, getRateLimitConfig, RATE_LIMITS };
+export type { RateLimitConfig };
+
+// ── Idempotency key store (in-memory for dev, Redis in prod) ────────────
 
 interface IdempotencyEntry {
   status: number;
@@ -26,29 +26,16 @@ interface IdempotencyEntry {
 }
 
 const idempotencyStore = new Map<string, IdempotencyEntry>();
-
-// Cleanup expired entries every 60s to prevent memory exhaustion.
-// SECURITY: Bounded stores — if size exceeds MAX_ENTRIES, evict oldest.
-const MAX_RATE_LIMIT_ENTRIES = 10_000;
 const MAX_IDEMPOTENCY_ENTRIES = 5_000;
 
+// Cleanup expired entries every 60s to prevent memory exhaustion.
 if (typeof setInterval !== 'undefined') {
   setInterval(() => {
     const now = Date.now();
-    // Clean expired idempotency entries.
     for (const [key, entry] of idempotencyStore) {
       if (entry.expiresAt <= now) idempotencyStore.delete(key);
     }
-    // Clean expired rate-limit entries.
-    for (const [key, entry] of rateLimitStore) {
-      if (entry.resetAt <= now) rateLimitStore.delete(key);
-    }
-    // Bounded size — evict oldest if over limit (prevents memory exhaustion
-    // from attacker flooding with unique IPs).
-    if (rateLimitStore.size > MAX_RATE_LIMIT_ENTRIES) {
-      const keysToDelete = Array.from(rateLimitStore.keys()).slice(0, rateLimitStore.size - MAX_RATE_LIMIT_ENTRIES);
-      for (const k of keysToDelete) rateLimitStore.delete(k);
-    }
+    // Bounded size — evict oldest if over limit.
     if (idempotencyStore.size > MAX_IDEMPOTENCY_ENTRIES) {
       const keysToDelete = Array.from(idempotencyStore.keys()).slice(0, idempotencyStore.size - MAX_IDEMPOTENCY_ENTRIES);
       for (const k of keysToDelete) idempotencyStore.delete(k);
@@ -56,114 +43,52 @@ if (typeof setInterval !== 'undefined') {
   }, 60_000).unref?.();
 }
 
-export interface RateLimitConfig {
-  /** Maximum requests in the window. */
-  limit: number;
-  /** Window size in milliseconds. */
-  windowMs: number;
-}
-
-export const RATE_LIMITS: Record<string, RateLimitConfig> = {
-  // Auth endpoints — tight (credential-stuffing defense).
-  'POST:/v1/auth/login': { limit: 10, windowMs: 60_000 },
-  'POST:/v1/auth/signup': { limit: 5, windowMs: 60_000 },
-  'POST:/oauth/device/code': { limit: 20, windowMs: 60_000 },
-  'POST:/oauth/device/token': { limit: 30, windowMs: 60_000 },
-
-  // License endpoints — sane-but-capped (hot path).
-  'POST:/v1/licenses/activate': { limit: 100, windowMs: 60_000 },
-  'POST:/v1/licenses/heartbeat': { limit: 200, windowMs: 60_000 },
-  'POST:/v1/licenses/deactivate': { limit: 50, windowMs: 60_000 },
-
-  // General mutating endpoints.
-  default_mutating: { limit: 60, windowMs: 60_000 },
-  default_read: { limit: 300, windowMs: 60_000 },
-};
-
 /**
- * Check rate limit for a given key (usually IP + route).
- * Returns { allowed, remaining, resetAt }.
- */
-export function checkRateLimit(
-  key: string,
-  config: RateLimitConfig
-): { allowed: boolean; remaining: number; resetAt: number; retryAfter?: number } {
-  const now = Date.now();
-  const existing = rateLimitStore.get(key);
-
-  if (!existing || existing.resetAt <= now) {
-    rateLimitStore.set(key, { count: 1, resetAt: now + config.windowMs });
-    return { allowed: true, remaining: config.limit - 1, resetAt: now + config.windowMs };
-  }
-
-  if (existing.count >= config.limit) {
-    return {
-      allowed: false,
-      remaining: 0,
-      resetAt: existing.resetAt,
-      retryAfter: Math.ceil((existing.resetAt - now) / 1000),
-    };
-  }
-
-  existing.count += 1;
-  return {
-    allowed: true,
-    remaining: config.limit - existing.count,
-    resetAt: existing.resetAt,
-  };
-}
-
-/**
- * Get a rate-limit config for a method+path, falling back to defaults.
- */
-export function getRateLimitConfig(method: string, path: string): RateLimitConfig {
-  const key = `${method}:${path}`;
-  return (
-    RATE_LIMITS[key] ??
-    (method === 'GET' || method === 'HEAD' ? RATE_LIMITS.default_read! : RATE_LIMITS.default_mutating!)
-  );
-}
-
-/**
- * Idempotency-Key store — per master spec §10:
- *   "Idempotency-Key support on every mutating endpoint."
- *
- * If a request carries an Idempotency-Key header that we've seen before
- * (and that hasn't expired), we return the cached response instead of
- * re-executing the request. This makes webhook retries and double-clicks
- * safe.
+ * Get a stored idempotent response (for replay).
  */
 export function getIdempotentResponse(key: string): IdempotencyEntry | null {
   const entry = idempotencyStore.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    idempotencyStore.delete(key);
+  if (!entry || entry.expiresAt <= Date.now()) {
+    if (entry) idempotencyStore.delete(key);
     return null;
   }
   return entry;
 }
 
+/**
+ * Store an idempotent response for replay.
+ */
 export function storeIdempotentResponse(key: string, status: number, body: unknown, ttlMs = 86_400_000): void {
   idempotencyStore.set(key, { status, body, expiresAt: Date.now() + ttlMs });
 }
 
 /**
- * Extract client IP from a Next.js request — handles X-Forwarded-For
- * chains (take the first, which is the original client) and X-Real-IP.
+ * Extract client IP from request headers.
+ * Handles X-Forwarded-For, X-Real-IP, and falls back to socket address.
  */
 export function getClientIp(headers: Headers): string {
+  // X-Forwarded-For: client, proxy1, proxy2 — take the first (client)
   const xff = headers.get('x-forwarded-for');
   if (xff) {
-    const first = xff.split(',')[0]?.trim();
-    if (first) return first;
+    const ips = xff.split(',').map((s) => s.trim());
+    if (ips[0]) return ips[0];
   }
+
+  // X-Real-IP: set by nginx, Fly.io, etc.
   const xri = headers.get('x-real-ip');
-  if (xri) return xri;
-  return '127.0.0.1';
+  if (xri) return xri.trim();
+
+  // CF-Connecting-IP: set by Cloudflare
+  const cfip = headers.get('cf-connecting-ip');
+  if (cfip) return cfip.trim();
+
+  // Fallback — in Next.js the socket address isn't directly available
+  // from Headers. The middleware layer handles this.
+  return '0.0.0.0';
 }
 
 /**
- * Extract user agent.
+ * Extract User-Agent from request headers.
  */
 export function getUserAgent(headers: Headers): string {
   return headers.get('user-agent') ?? 'unknown';

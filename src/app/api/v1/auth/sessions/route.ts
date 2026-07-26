@@ -43,7 +43,7 @@ export async function GET(request: Request) {
 
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
-  const rl = checkRateLimit(`rl:sessions:${ip}`, { limit: 30, windowMs: 60_000 });
+  const rl = await checkRateLimit(`rl:sessions:${ip}`, { limit: 30, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many requests', { requestId, status: 429 });
 
   // Load all refresh tokens for this user — active + recently revoked.

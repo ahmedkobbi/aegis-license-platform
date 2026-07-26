@@ -166,7 +166,7 @@ export async function PATCH(request: Request) {
   const requestId = generateRequestId();
   const ip = getClientIp(request.headers);
   // Tighter rate limit than default — profile changes are rare.
-  const rl = checkRateLimit(`rl:profile:patch:${auth.user!.id}`, {
+  const rl = await checkRateLimit(`rl:profile:patch:${auth.user!.id}`, {
     limit: 10,
     windowMs: 60_000,
   });
