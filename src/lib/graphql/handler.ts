@@ -19,25 +19,33 @@ import { verifyJwt } from '../jwt';
 import { db } from '../db';
 import { logger } from '../logger';
 
-const yoga = createYoga({
-  schema: { typeDefs, resolvers } as any,
-  graphqlEndpoint: '/api/graphql',
-  introspection: GRAPHQL_SECURITY_CONFIG.introspectionEnabled,
-  context: async ({ request }: any) => {
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+// Lazy-init: createYoga is only constructed on first request, not at
+// module evaluation time. This prevents Next.js build-time page data
+// collection from trying to parse the schema (which uses a compressed
+// SDL format that the strict parser rejects).
+let yogaInstance: ReturnType<typeof createYoga> | null = null;
 
-    const rl = checkGraphQLRateLimit(ip);
-    if (!rl.allowed) {
-      throw new Error(`GraphQL rate limit exceeded. Retry after ${rl.retryAfter}s.`);
-    }
+function getYoga() {
+  if (!yogaInstance) {
+    yogaInstance = createYoga({
+      schema: { typeDefs, resolvers } as any,
+      graphqlEndpoint: '/api/graphql',
+      introspection: GRAPHQL_SECURITY_CONFIG.introspectionEnabled,
+      context: async ({ request }: any) => {
+        const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
 
-    let user: { id: string; email: string; role: string; organizationId: string } | null = null;
+        const rl = checkGraphQLRateLimit(ip);
+        if (!rl.allowed) {
+          throw new Error(`GraphQL rate limit exceeded. Retry after ${rl.retryAfter}s.`);
+        }
 
-    const cookieHeader = request.headers.get('cookie') ?? '';
-    const accessToken = cookieHeader.split('; ').find((c: string) => c.startsWith('aegis_access_token='))?.split('=')[1];
+        let user: { id: string; email: string; role: string; organizationId: string } | null = null;
 
-    if (accessToken) {
-      const payload = await verifyJwt(accessToken, 'access');
+        const cookieHeader = request.headers.get('cookie') ?? '';
+        const accessToken = cookieHeader.split('; ').find((c: string) => c.startsWith('aegis_access_token='))?.split('=')[1];
+
+        if (accessToken) {
+          const payload = await verifyJwt(accessToken, 'access');
       if (payload) {
         const dbUser = await db.user.findUnique({
           where: { id: payload.sub },
@@ -88,5 +96,8 @@ const yoga = createYoga({
   cors: false as any,
   maskedErrors: process.env.NODE_ENV === 'production',
 } as any);
+  }
+  return yogaInstance;
+}
 
-export { yoga as graphqlHandler };
+export { getYoga as graphqlHandler };

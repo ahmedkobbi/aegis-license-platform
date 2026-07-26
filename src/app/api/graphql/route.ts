@@ -11,9 +11,9 @@ export const dynamic = 'force-dynamic';
 import { graphqlHandler } from '@/lib/graphql/handler';
 
 export async function GET(request: Request) {
-  return graphqlHandler.fetch(request);
+  return graphqlHandler().fetch(request);
 }
 
 export async function POST(request: Request) {
-  return graphqlHandler.fetch(request);
+  return graphqlHandler().fetch(request);
 }
