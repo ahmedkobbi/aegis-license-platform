@@ -7,7 +7,7 @@ import { requireAuth } from '@/lib/session';
  * Returns recent NLQ queries for the current user.
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'nlq:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

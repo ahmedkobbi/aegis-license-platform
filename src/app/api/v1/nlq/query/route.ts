@@ -56,7 +56,7 @@ const INTENT_PATTERNS: { intent: string; patterns: RegExp[]; api: (m: RegExpMatc
 const DESTRUCTIVE_PATTERN = /\b(delete|drop|truncate|update|insert|modify|remove|wipe)\b/i;
 
 export async function POST(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'nlq:write' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

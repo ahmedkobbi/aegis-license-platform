@@ -10,7 +10,7 @@ import { requireAuth } from '@/lib/session';
  * Each score includes top contributing factors (explainable AI).
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: '*:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

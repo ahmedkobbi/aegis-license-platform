@@ -9,7 +9,7 @@ import { getOrgIdFromAuth } from '@/lib/tenant';
  * Per §11: "p95 < 150ms" — this endpoint is cached aggressively.
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: '*:read' });
   if (!auth.ok) return auth.response!;
   const requestId = generateRequestId();
 

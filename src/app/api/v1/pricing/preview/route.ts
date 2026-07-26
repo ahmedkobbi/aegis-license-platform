@@ -10,7 +10,7 @@ import { requireAuth } from '@/lib/session';
  * Per §8.4: "Cost preview before checkout — never surprise the customer."
  */
 export async function POST(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'pricing:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

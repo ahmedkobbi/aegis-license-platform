@@ -17,7 +17,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ customerId: string }> },
 ) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'customers:write' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

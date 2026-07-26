@@ -28,7 +28,7 @@ const CreateSchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'coupons:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'coupons:write' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

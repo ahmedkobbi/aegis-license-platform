@@ -8,7 +8,7 @@ import { requireAuth } from '@/lib/session';
  * sentiment, confidence, and whether it was auto-responded or escalated.
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'support:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

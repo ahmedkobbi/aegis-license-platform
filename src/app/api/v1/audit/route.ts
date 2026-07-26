@@ -22,7 +22,7 @@ const CreateSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'audit:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'audit:write' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

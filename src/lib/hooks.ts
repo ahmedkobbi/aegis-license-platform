@@ -1231,3 +1231,69 @@ export function usePortalSupportTickets(params?: { status?: string; page?: numbe
     staleTime: 30_000,
   });
 }
+
+// ── Portal actions (machine deactivation + ticket submission) ───────────
+
+export function usePortalDeactivateMachine() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { machineId: string; reason?: string }) => {
+      const res = await authedFetch(`/api/v1/portal/machines/${vars.machineId}/deactivate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: vars.reason }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiClientError(
+          json?.error?.code ?? 'DEACTIVATE_FAILED',
+          json?.error?.message ?? `Failed (${res.status})`,
+          res.status,
+        );
+      }
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['portal-dashboard'] });
+      qc.invalidateQueries({ queryKey: ['portal-machines'] });
+      toast.success('Machine deactivated');
+    },
+    onError: (err: ApiClientError) => {
+      toast.error(err.message ?? 'Failed to deactivate machine');
+    },
+  });
+}
+
+export function usePortalSubmitTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { subject: string; body: string; priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' }) => {
+      const res = await authedFetch('/api/v1/portal/support/tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vars),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new ApiClientError(
+          json?.error?.code ?? 'TICKET_FAILED',
+          json?.error?.message ?? `Failed (${res.status})`,
+          res.status,
+        );
+      }
+      const json = await res.json();
+      return json.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['portal-dashboard'] });
+      qc.invalidateQueries({ queryKey: ['portal-tickets'] });
+      toast.success('Ticket submitted', {
+        description: 'Our support team will respond within 24 hours.',
+      });
+    },
+    onError: (err: ApiClientError) => {
+      toast.error(err.message ?? 'Failed to submit ticket');
+    },
+  });
+}

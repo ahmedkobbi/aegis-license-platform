@@ -12,7 +12,7 @@ import { getOrgIdFromAuth } from '@/lib/tenant';
  * The SDK should accept both staged + active pins during the overlap window."
  */
 export async function POST(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'certpins:write' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

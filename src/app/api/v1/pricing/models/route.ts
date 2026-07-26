@@ -7,7 +7,7 @@ import { requireAuth } from '@/lib/session';
  * List all pricing models (joined with policy).
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'pricing:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

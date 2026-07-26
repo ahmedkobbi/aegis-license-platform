@@ -11,7 +11,7 @@ import { requireAuth } from '@/lib/session';
  * Returns a CSV file with all wallet transactions for the customer.
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'wallet:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

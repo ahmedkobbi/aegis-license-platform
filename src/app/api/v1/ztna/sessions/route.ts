@@ -23,7 +23,7 @@ import { getOrgIdFromAuth } from '@/lib/tenant';
 const ORG_ID = 'org_aegis_demo';
 
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'ztna:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'ztna:write' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

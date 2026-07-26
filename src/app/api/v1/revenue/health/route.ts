@@ -6,7 +6,7 @@ import { requireAuth } from '@/lib/session';
 /** GET /api/v1/revenue/health — all customer health scores + churn predictions */
 export async function GET(request: Request) {
   const requestId = generateRequestId();
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'revenue:read' });
   if (!auth.ok) return auth.response!;
 
   const customers = await db.customer.findMany({

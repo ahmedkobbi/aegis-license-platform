@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   const rl = checkRateLimit(`rl:stripe-portal:${ip}`, { limit: 10, windowMs: 60_000 });
   if (!rl.allowed) return apiError('RATE_LIMITED', 'Too many requests', { requestId, status: 429 });
 
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'wallet:read' });
   if (!auth.ok) return auth.response!;
 
   const body = await request.json().catch(() => ({}));

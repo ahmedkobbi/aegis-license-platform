@@ -33,7 +33,7 @@ import { useMotionPrefs } from './motion-provider';
 import { useTheme } from 'next-themes';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { usePortalDashboard, type PortalDashboard } from '@/lib/hooks';
+import { usePortalDashboard, usePortalDeactivateMachine, usePortalSubmitTicket, type PortalDashboard } from '@/lib/hooks';
 import { type License, type Machine, type WalletTransaction } from '@/lib/types';;
 import { LicenseStatusBadge, MachineLockBadge, TransactionStatusBadge } from './status-badges';
 import { AegisMark } from './aegis-mark';
@@ -435,6 +435,7 @@ function PortalMachineCard({
 }) {
   const { reducedMotion } = useMotionPrefs();
   const [confirming, setConfirming] = useState(false);
+  const deactivate = usePortalDeactivateMachine();
   return (
     <motion.div
       initial={reducedMotion ? false : { opacity: 0, y: 8 }}
@@ -457,10 +458,13 @@ function PortalMachineCard({
           variant="outline"
           size="sm"
           className="rounded-full gap-2 text-[var(--destructive)] border-[color-mix(in_oklch,var(--destructive)_30%,transparent)]"
+          disabled={deactivate.isPending}
           onClick={() => {
             if (confirming) {
-              toast.success('Machine deactivated (demo)', { description: 'Seat freed for re-activation' });
-              setConfirming(false);
+              deactivate.mutate(
+                { machineId: machine.id },
+                { onSuccess: () => setConfirming(false) },
+              );
             } else {
               setConfirming(true);
               setTimeout(() => setConfirming(false), 3000);
@@ -509,18 +513,24 @@ function PortalSupportTab({ customerName, tickets }: { customerName: string; tic
   // filtered to this customer's tickets server-side. No client-side filtering.
   const customerTickets = tickets;
 
+  const submitTicketMut = usePortalSubmitTicket();
+
   function submitTicket() {
     if (!subject.trim() || !body.trim()) {
       toast.error('Subject and description are required');
       return;
     }
-    toast.success('Ticket submitted', {
-      description: 'Our support team will respond within 24 hours.',
-    });
-    setSubject('');
-    setBody('');
-    setPriority('NORMAL');
-    setShowForm(false);
+    submitTicketMut.mutate(
+      { subject, body, priority },
+      {
+        onSuccess: () => {
+          setSubject('');
+          setBody('');
+          setPriority('NORMAL');
+          setShowForm(false);
+        },
+      },
+    );
   }
 
   return (

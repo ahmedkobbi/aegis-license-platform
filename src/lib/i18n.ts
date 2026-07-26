@@ -291,6 +291,65 @@ export type TranslationKey =
   | 'audit.export'
   | 'audit.immutable'
   | 'audit.immutable.desc'
+  | 'profile.title'
+  | 'profile.tab.profile'
+  | 'profile.tab.security'
+  | 'profile.tab.activity'
+  | 'profile.header.title'
+  | 'profile.info.title'
+  | 'profile.info.subtitle'
+  | 'profile.info.name'
+  | 'profile.info.name.hint'
+  | 'profile.info.email'
+  | 'profile.info.email.readonly'
+  | 'profile.info.email.editable'
+  | 'profile.info.email.reverification'
+  | 'profile.info.email.readonly.hint'
+  | 'profile.info.email.editable.hint'
+  | 'profile.info.save'
+  | 'profile.info.reset'
+  | 'profile.info.saving'
+  | 'profile.security.title'
+  | 'profile.security.subtitle'
+  | 'profile.security.current'
+  | 'profile.security.new'
+  | 'profile.security.confirm'
+  | 'profile.security.rules.length'
+  | 'profile.security.rules.differs'
+  | 'profile.security.rules.matches'
+  | 'profile.security.ratelimit'
+  | 'profile.security.change'
+  | 'profile.security.changing'
+  | 'profile.activity.title'
+  | 'profile.activity.subtitle'
+  | 'profile.activity.created'
+  | 'profile.activity.updated'
+  | 'profile.activity.verification'
+  | 'profile.activity.mfa'
+  | 'profile.activity.role'
+  | 'profile.activity.verified'
+  | 'profile.activity.pending'
+  | 'profile.activity.enabled'
+  | 'profile.activity.disabled'
+  | 'profile.callout.title'
+  | 'profile.callout.body'
+  | 'portal.tab.profile'
+  | 'portal.actions.title'
+  | 'portal.actions.email'
+  | 'portal.actions.email.hint'
+  | 'portal.actions.email.change'
+  | 'portal.actions.password'
+  | 'portal.actions.password.hint'
+  | 'portal.actions.password.reset'
+  | 'login.customer.demo'
+  | 'login.customer.demo.hint'
+  | 'webhook.delivery.delivered'
+  | 'webhook.delivery.retrying'
+  | 'webhook.delivery.dead'
+  | 'webhook.delivery.replay'
+  | 'webhook.delivery.refresh'
+  | 'webhook.delivery.empty'
+  | 'webhook.delivery.loading'
   | 'wallet.title'
   | 'wallet.subtitle'
   | 'wallet.balance'
@@ -655,6 +714,65 @@ const en: TranslationCatalog = {
   'audit.export': 'Export audit trail',
   'audit.immutable': 'Immutable',
   'audit.immutable.desc': 'No UPDATE or DELETE is permitted on AuditLog rows from the application layer.',
+  'profile.title': 'Profile',
+  'profile.tab.profile': 'Profile',
+  'profile.tab.security': 'Security',
+  'profile.tab.activity': 'Activity',
+  'profile.header.title': 'Account Information',
+  'profile.info.title': 'Account Information',
+  'profile.info.subtitle': 'Update your display name and contact email.',
+  'profile.info.name': 'Display Name',
+  'profile.info.name.hint': 'This is how your name appears in the dashboard and audit logs.',
+  'profile.info.email': 'Email Address',
+  'profile.info.email.readonly': 'Read-only',
+  'profile.info.email.editable': 'Editable',
+  'profile.info.email.reverification': 'Re-verification required',
+  'profile.info.email.readonly.hint': 'Email changes are restricted — contact the account owner to update.',
+  'profile.info.email.editable.hint': 'Changing your email will require re-verification.',
+  'profile.info.save': 'Save Changes',
+  'profile.info.reset': 'Reset',
+  'profile.info.saving': 'Saving…',
+  'profile.security.title': 'Change Password',
+  'profile.security.subtitle': 'For your security, enter your current password to confirm.',
+  'profile.security.current': 'Current Password',
+  'profile.security.new': 'New Password',
+  'profile.security.confirm': 'Confirm New Password',
+  'profile.security.rules.length': 'At least 12 characters',
+  'profile.security.rules.differs': 'Must differ from current password',
+  'profile.security.rules.matches': 'Passwords match',
+  'profile.security.ratelimit': 'Rate-limited to 5 changes per 15 minutes',
+  'profile.security.change': 'Change Password',
+  'profile.security.changing': 'Changing…',
+  'profile.activity.title': 'Account Activity',
+  'profile.activity.subtitle': 'Key events and security state for your account.',
+  'profile.activity.created': 'Account created',
+  'profile.activity.updated': 'Profile last updated',
+  'profile.activity.verification': 'Email verification',
+  'profile.activity.mfa': 'Multi-factor auth',
+  'profile.activity.role': 'Role',
+  'profile.activity.verified': 'Verified',
+  'profile.activity.pending': 'Pending',
+  'profile.activity.enabled': 'Enabled',
+  'profile.activity.disabled': 'Disabled',
+  'profile.callout.title': "Why can't I change my email?",
+  'profile.callout.body': "For your account's security, email changes are restricted. Email is the identity anchor for license delivery, billing, and password recovery — changing it requires owner verification. Please contact support to request an email change.",
+  'portal.tab.profile': 'Profile',
+  'portal.actions.title': 'Account Actions',
+  'portal.actions.email': 'Email Address',
+  'portal.actions.email.hint': 'Owner-only — resets email verification.',
+  'portal.actions.email.change': 'Change',
+  'portal.actions.password': 'Password',
+  'portal.actions.password.hint': "Send a single-use reset link — owner never sees the new password.",
+  'portal.actions.password.reset': 'Reset',
+  'login.customer.demo': 'Sign in as Customer (demo)',
+  'login.customer.demo.hint': 'Preview the customer portal as Amelia Tan (cus_001)',
+  'webhook.delivery.delivered': 'Delivered',
+  'webhook.delivery.retrying': 'Retrying',
+  'webhook.delivery.dead': 'Dead-lettered',
+  'webhook.delivery.replay': 'Replay',
+  'webhook.delivery.refresh': 'Refresh',
+  'webhook.delivery.empty': 'No deliveries yet. Enqueue a test delivery from the Webhook Simulator.',
+  'webhook.delivery.loading': 'Loading deliveries…',
   'wallet.title': 'Wallet & Billing',
   'wallet.subtitle': 'Stripe (fiat) and NOWPayments (crypto) feed the same append-only ledger',
   'wallet.balance': 'Total custodied balance',

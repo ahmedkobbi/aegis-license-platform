@@ -49,6 +49,7 @@ export function LoginScreen() {
   const { t, dir } = useLocale();
   const { reducedMotion } = useMotionPrefs();
   const signIn = useAppStore((s) => s.signIn);
+  const enterPortal = useAppStore((s) => s.enterPortal);
 
   const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('owner@aegis-demo.io');
@@ -58,6 +59,7 @@ export function LoginScreen() {
   const [totpCode, setTotpCode] = useState('');
   const [backupCode, setBackupCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [recoveryMode, setRecoveryMode] = useState<'verify-email' | 'reset-password' | null>(null);
 
   // Spring physics — downgraded to instant when reduced motion is preferred.
@@ -138,7 +140,13 @@ export function LoginScreen() {
       toast.success('Passkey verified', {
         description: `Signed in as ${data.data.user.email} via ${credential.authenticatorAttachment ?? 'authenticator'}`,
       });
-      signIn('passkey');
+      // Route based on role — customers go to the portal, staff go to admin.
+      if (data.data.user.role === 'CUSTOMER' && data.data.user.customerId) {
+        signIn('passkey');
+        enterPortal(data.data.user.customerId);
+      } else {
+        signIn('passkey');
+      }
     } catch (e) {
       // Don't show "AbortError" if the user cancelled the authenticator prompt
       if ((e as Error).name === 'AbortError' || (e as Error).name === 'NotAllowedError') {
@@ -263,31 +271,106 @@ export function LoginScreen() {
     }
   }
 
-  function handlePassword() {
+  /**
+   * Real BFF password login. Calls POST /api/bff/auth/login with email +
+   * password. The BFF verifies the password hash, then either:
+   *   - Returns status:ok (MFA disabled) → sign in immediately
+   *   - Returns status:mfa_required → advance to the TOTP step
+   *
+   * For CUSTOMER-role users with MFA disabled, auto-enters portal mode.
+   */
+  async function handlePassword() {
     if (!email || !password) {
       toast.error('Enter email and password');
       return;
     }
     setBusy(true);
-    setTimeout(() => {
+    try {
+      const res = await fetch('/api/bff/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, remember: true }),
+      });
+      const json = await res.json();
+
+      if (json.status === 'mfa_required') {
+        // Password verified — MFA challenge required.
+        toast.success('Password verified — AAL2 required', {
+          description: 'Enter a 6-digit code from your authenticator',
+        });
+        setMfaToken(json.mfaToken);
+        setStep('totp');
+        return;
+      }
+
+      if (json.status === 'ok') {
+        // No MFA — fully authenticated.
+        if (json.user.role === 'CUSTOMER' && json.user.customerId) {
+          toast.success('Signed in to customer portal');
+          signIn('password');
+          enterPortal(json.user.customerId);
+        } else {
+          toast.success('Signed in', { description: `Role: ${json.user.role}` });
+          signIn('password');
+        }
+        return;
+      }
+
+      // Error
+      toast.error(json?.error?.message ?? 'Login failed', {
+        description: json?.error?.code,
+      });
+    } catch (e) {
+      toast.error('Network error', { description: (e as Error).message });
+    } finally {
       setBusy(false);
-      // Admin / Owner requires AAL2 — bump to TOTP step.
-      toast.success('Password verified — AAL2 required', { description: 'Enter a 6-digit code from your authenticator' });
-      setStep('totp');
-    }, 900);
+    }
   }
 
-  function handleTotp() {
+  /**
+   * Real BFF TOTP verification. Calls POST /api/bff/auth/login/totp with
+   * the mfaToken (from step 1) + the 6-digit code. The BFF verifies the
+   * TOTP code against the user's stored secret, then issues access +
+   * refresh tokens and sets httpOnly cookies.
+   */
+  async function handleTotp() {
     if (totpCode.length !== 6) {
       toast.error('Enter the full 6-digit code');
       return;
     }
+    if (!mfaToken) {
+      toast.error('MFA session expired — please sign in again');
+      setStep('credentials');
+      return;
+    }
     setBusy(true);
-    setTimeout(() => {
+    try {
+      const res = await fetch('/api/bff/auth/login/totp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mfaToken, code: totpCode }),
+      });
+      const json = await res.json();
+
+      if (json.status === 'ok') {
+        toast.success('TOTP verified', { description: 'Signed in at AAL2' });
+        if (json.user.role === 'CUSTOMER' && json.user.customerId) {
+          signIn('totp');
+          enterPortal(json.user.customerId);
+        } else {
+          signIn('totp');
+        }
+        return;
+      }
+
+      toast.error(json?.error?.message ?? 'Invalid code', {
+        description: json?.error?.code ?? 'Please try again',
+      });
+    } catch (e) {
+      toast.error('Network error', { description: (e as Error).message });
+    } finally {
       setBusy(false);
-      toast.success('TOTP verified', { description: 'Signed in at AAL2' });
-      signIn('totp');
-    }, 900);
+    }
   }
 
   function handleBackup() {

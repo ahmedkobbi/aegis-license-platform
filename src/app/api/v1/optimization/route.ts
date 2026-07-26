@@ -23,7 +23,7 @@ const PLAN_PRICES: Record<string, number> = {
 
 export async function GET(request: Request) {
   const requestId = generateRequestId();
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: '*:read' });
   if (!auth.ok) return auth.response!;
 
   const customers = await db.customer.findMany({

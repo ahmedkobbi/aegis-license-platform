@@ -15,7 +15,7 @@ const Schema = z.object({
 
 export async function GET(request: Request) {
   const requestId = generateRequestId();
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'audit:read' });
   if (!auth.ok) return auth.response!;
 
   const url = new URL(request.url);

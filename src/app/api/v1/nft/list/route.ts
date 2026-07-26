@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 
 export async function GET(request: Request) {
   const requestId = generateRequestId();
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'licenses:read' });
   if (!auth.ok) return auth.response!;
 
   const mints = await db.nftMint.findMany({

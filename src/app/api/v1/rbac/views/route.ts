@@ -58,7 +58,7 @@ const ROLE_VIEWS: Record<string, { nav: string[]; landing: string; canMutate: bo
 };
 
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'rbac:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

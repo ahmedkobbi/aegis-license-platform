@@ -8,7 +8,7 @@ import { requireAuth } from '@/lib/session';
  * Returns recent activations (last 5 minutes) with geo data for the live map.
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: '*:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

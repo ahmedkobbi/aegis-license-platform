@@ -17,7 +17,7 @@ import { getOrgIdFromAuth } from '@/lib/tenant';
  * For metered flags, the response includes current usage + limit + state.
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'entitlements:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

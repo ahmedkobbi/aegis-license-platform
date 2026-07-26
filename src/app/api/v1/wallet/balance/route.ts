@@ -7,7 +7,7 @@ import { requireAuth } from '@/lib/session';
  * Returns the total custodied wallet balance across all customers.
  */
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'wallet:read' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

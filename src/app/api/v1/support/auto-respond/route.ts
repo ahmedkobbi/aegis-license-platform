@@ -8,7 +8,7 @@ import { requireAuth } from '@/lib/session';
  * #12: AI Support Auto-Responder — classifies + auto-responds to tickets.
  */
 export async function POST(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: 'support:write' });
   if (!auth.ok) return auth.response!;
 
   const requestId = generateRequestId();

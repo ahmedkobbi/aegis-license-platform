@@ -25,7 +25,7 @@ import { requireAuth } from '@/lib/session';
  */
 
 export async function GET(request: Request) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, { scope: '*:read' });
   if (!auth.ok) {
     return new Response(
       JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } }),
