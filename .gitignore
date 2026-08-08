@@ -40,3 +40,8 @@ tool-results/
 
 # Z-scripts (sandbox)
 .zscripts/
+
+# Database + build artifacts (never commit)
+db/*.db
+db/*.db-journal
+download/
